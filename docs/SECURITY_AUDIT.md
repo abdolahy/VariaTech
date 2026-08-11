@@ -35,6 +35,7 @@ La plateforme ne doit cependant pas être ouverte sur un domaine d’entreprise 
 - cohérence vérifiée entre extension, type MIME et signature binaire ;
 - clés R2 aléatoires, sans réutilisation du nom d’origine ;
 - rattachement d’un document à son propriétaire et usage unique lors de la création d’une demande ;
+- téléchargement autorisé uniquement pour l’entité propriétaire ou un administrateur ;
 - nettoyage des documents déjà transférés lorsque la soumission échoue ;
 - documents servis comme pièces jointes, sans affichage actif dans le navigateur.
 
@@ -55,7 +56,7 @@ La plateforme ne doit cependant pas être ouverte sur un domaine d’entreprise 
 - états d’erreur, chargement et page introuvable dédiés ;
 - endpoint de santé D1 minimal ;
 - suppression des faux boutons et des actions silencieuses ;
-- exports CSV locaux, sans transmission vers un service tiers.
+- exports Excel et PDF générés dans le navigateur, sans transmission vers un service tiers.
 
 ## Vérifications effectuées
 
@@ -78,7 +79,7 @@ La plateforme ne doit cependant pas être ouverte sur un domaine d’entreprise 
 
 1. **Identité et domaine.** Créer l’application Cloudflare Access, renseigner son audience et publier le domaine seulement après un test avec un compte entité et un compte administrateur réels.
 2. **Protection contre les abus.** Ajouter des règles Cloudflare WAF/rate limiting sur `/api/uploads`, `/api/requests` et `/api/session`. La limitation doit s’appuyer sur l’identité Access et l’adresse source.
-3. **Analyse antivirus.** Les téléchargements ne sont pas exposés actuellement. Avant d’ajouter cette fonction, intégrer une quarantaine et une analyse antivirus des PDF et images.
+3. **Analyse antivirus.** Les fichiers sont validés par format, taille et signature puis servis en pièce jointe. Ajouter une quarantaine et une analyse antivirus des PDF et images avant une ouverture à grande échelle.
 4. **Sauvegarde.** Configurer la restauration D1, la rétention R2, un test de restauration trimestriel et une politique de conservation validée par VARIATECH.
 5. **Supervision.** Relier les erreurs Worker et les réponses 5xx à une alerte d’exploitation, sans envoyer le contenu technique ou les documents à un tiers non approuvé.
 6. **CSP.** Le runtime Vinext nécessite encore des scripts d’amorçage en ligne. La CSP autorise donc `unsafe-inline` pour les scripts. Revoir ce point lors d’une mise à niveau du runtime permettant des nonces stricts.
