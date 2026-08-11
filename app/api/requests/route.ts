@@ -1,48 +1,87 @@
 import { env } from "cloudflare:workers";
-import { createRequest, listRequests, updateRequest } from "../../../lib/database";
-import type { NewVfdRequest, RequestStatus } from "../../../lib/types";
-import { REQUEST_STATUSES } from "../../../lib/types";
+import { apiFailure, json, readJson } from "../../../lib/api";
+import { ApiError, assertMutationRequest, authenticate, clientAddress, requireRole } from "../../../lib/auth";
+import { attachDocuments, catalogueReferenceExists, claimDocuments, createRequest, findRequestBySubmission, listRequests, recordAudit, removeFailedRequest, updateRequest } from "../../../lib/database";
+import { publicRequest } from "../../../lib/privacy";
+import { validateNewRequest, validateRequestUpdate } from "../../../lib/validation";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const requestId = crypto.randomUUID();
   try {
-    return Response.json({ requests: await listRequests(env.DB) });
+    const user = await authenticate(request);
+    const rows = await listRequests(env.DB, user);
+    return json({ requests: user.role === "admin" ? rows : rows.map(publicRequest), requestId });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Erreur de lecture" }, { status: 500 });
+    return apiFailure(error, requestId);
   }
 }
 
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
   try {
-    const input = (await request.json()) as NewVfdRequest;
-    if (!input.site || !input.entity || !input.email || !input.application) {
-      return Response.json({ error: "Les informations d'identification sont incomplètes." }, { status: 400 });
+    assertMutationRequest(request);
+    const user = await authenticate(request);
+    const submissionId = request.headers.get("x-idempotency-key") ?? "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)) {
+      throw new ApiError(400, "INVALID_IDEMPOTENCY_KEY", "L’identifiant de soumission est invalide.");
     }
-    if (!(input.motorPowerKw > 0) || !(input.nominalVoltageV > 0) || !(input.quantity > 0)) {
-      return Response.json({ error: "Puissance, tension et quantité doivent être supérieures à zéro." }, { status: 400 });
+    const previous = await findRequestBySubmission(env.DB, submissionId, user);
+    if (previous) return json({ request: user.role === "admin" ? previous : publicRequest(previous), requestId, repeated: true });
+    const input = validateNewRequest(await readJson(request));
+    let documents: { id: number; filename: string }[];
+    try {
+      documents = await claimDocuments(env.DB, input.documentIds, user);
+    } catch {
+      throw new ApiError(400, "INVALID_DOCUMENTS", "Une ou plusieurs pièces jointes sont invalides ou n’appartiennent pas à votre session.");
     }
-    if (!input.attachments?.length) {
-      return Response.json({ error: "La photo de la plaque signalétique est obligatoire." }, { status: 400 });
+    const { documentIds, ...validated } = input;
+    const securedInput = {
+      ...validated,
+      email: user.email,
+      entity: user.role === "entity" ? user.entity : input.entity,
+      attachments: documents.map((document) => document.filename),
+    };
+    const result = await createRequest(env.DB, securedInput, submissionId);
+    const created = result.request;
+    if (!result.created) return json({ request: user.role === "admin" ? created : publicRequest(created), requestId, repeated: true });
+    try {
+      await attachDocuments(env.DB, documentIds, created.reference, user);
+    } catch (error) {
+      await removeFailedRequest(env.DB, created.reference);
+      throw error;
     }
-    return Response.json({ request: await createRequest(env.DB, input) }, { status: 201 });
+    await recordAudit(env.DB, user, "request.created", "vfd_request", created.reference, clientAddress(request), {
+      entity: created.entity,
+      quantity: created.quantity,
+      motorPowerKw: created.motorPowerKw,
+    });
+    return json({ request: user.role === "admin" ? created : publicRequest(created), requestId }, { status: 201 });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Erreur de création" }, { status: 500 });
+    return apiFailure(error, requestId);
   }
 }
 
 export async function PATCH(request: Request) {
+  const requestId = crypto.randomUUID();
   try {
-    const payload = (await request.json()) as { id?: number; status?: RequestStatus; assignedProduct?: string };
-    if (!payload.id) return Response.json({ error: "Identifiant requis." }, { status: 400 });
-    if (payload.status && !REQUEST_STATUSES.includes(payload.status)) {
-      return Response.json({ error: "Statut invalide." }, { status: 400 });
+    assertMutationRequest(request);
+    const user = await authenticate(request);
+    requireRole(user, "admin");
+    const payload = validateRequestUpdate(await readJson(request));
+    if (payload.assignedProduct && !await catalogueReferenceExists(env.DB, payload.assignedProduct)) {
+      throw new ApiError(400, "UNKNOWN_PRODUCT", "La référence VARIATECH sélectionnée n’existe pas dans le catalogue.");
     }
     const updated = await updateRequest(env.DB, payload.id, {
       ...(payload.status ? { status: payload.status } : {}),
-      ...(payload.assignedProduct !== undefined ? { assignedProduct: payload.assignedProduct } : {}),
+      ...(payload.assignedProduct !== undefined ? { assignedProduct: payload.assignedProduct || undefined } : {}),
     });
-    if (!updated) return Response.json({ error: "Demande introuvable." }, { status: 404 });
-    return Response.json({ request: updated });
+    if (!updated) return json({ error: "Demande introuvable.", code: "NOT_FOUND", requestId }, { status: 404 });
+    await recordAudit(env.DB, user, "request.updated", "vfd_request", updated.reference, clientAddress(request), {
+      status: payload.status,
+      assignedProduct: payload.assignedProduct,
+    });
+    return json({ request: updated, requestId });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Erreur de mise à jour" }, { status: 500 });
+    return apiFailure(error, requestId);
   }
 }

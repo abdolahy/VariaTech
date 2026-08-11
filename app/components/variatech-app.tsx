@@ -1,8 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { demoCatalogue, demoRequests } from "../../lib/demo-data";
-import type { CatalogueItem, NewVfdRequest, RequestStatus, VfdRequest } from "../../lib/types";
+import type { CatalogueItem, NewVfdRequest, RequestStatus, SessionUser, UserRole, VfdRequest } from "../../lib/types";
 import { REQUEST_STATUSES } from "../../lib/types";
 
 type Portal = "entity" | "admin";
@@ -24,10 +23,61 @@ const statusShort: Record<RequestStatus, string> = {
 };
 
 const formatNumber = (value: number, decimals = 0) =>
-  new Intl.NumberFormat("fr-FR", { maximumFractionDigits: decimals }).format(value);
+  Number.isFinite(value) ? new Intl.NumberFormat("fr-FR", { maximumFractionDigits: decimals }).format(value) : "—";
 
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
+const formatDate = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Non renseignée" : new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric" }).format(date);
+};
+
+class ClientApiError extends Error {
+  constructor(message: string, public status: number, public requestId?: string) {
+    super(message);
+  }
+}
+
+async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 20_000);
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+  if ((init.method ?? "GET").toUpperCase() !== "GET") headers.set("x-varia-request", "1");
+
+  try {
+    const response = await fetch(url, { ...init, headers, credentials: "same-origin", cache: "no-store", signal: controller.signal });
+    const body = await response.json().catch(() => ({})) as { error?: string; requestId?: string };
+    if (!response.ok) {
+      throw new ClientApiError(body.error ?? "Le service est temporairement indisponible.", response.status, body.requestId);
+    }
+    return body as T;
+  } catch (error) {
+    if (error instanceof ClientApiError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ClientApiError("Le service met trop de temps à répondre. Réessayez dans un instant.", 408);
+    }
+    throw new ClientApiError("Connexion au service impossible. Vérifiez votre réseau puis réessayez.", 0);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function csvCell(value: string | number) {
+  return `"${String(value).replaceAll('"', '""')}"`;
+}
+
+function exportRequests(requests: VfdRequest[], filename: string) {
+  const header = ["Référence", "Entité", "Tag", "Application", "Puissance kW", "Tension V", "Quantité", "Date souhaitée", "Statut"];
+  const rows = requests.map((item) => [item.reference, item.entity, item.equipmentTag, item.application, item.motorPowerKw, item.nominalVoltageV, item.quantity, item.desiredDate, item.status]);
+  const csv = `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(";")).join("\n")}`;
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 const blankRequest: NewVfdRequest = {
   site: "Jorf Lasfar",
@@ -79,27 +129,46 @@ const blankRequest: NewVfdRequest = {
   spareParts: false,
   comments: "",
   options: [],
-  attachments: [],
+  documentIds: [],
 };
 
 export function VariatechApp() {
-  const [portal, setPortal] = useState<Portal>("entity");
+  const [session, setSession] = useState<SessionUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [fatalError, setFatalError] = useState<{ message: string; status: number; requestId?: string } | null>(null);
   const [view, setView] = useState<View>("dashboard");
-  const [requests, setRequests] = useState<VfdRequest[]>(demoRequests);
-  const [catalogue, setCatalogue] = useState<CatalogueItem[]>(demoCatalogue);
+  const [requests, setRequests] = useState<VfdRequest[]>([]);
+  const [catalogue, setCatalogue] = useState<CatalogueItem[]>([]);
   const [selected, setSelected] = useState<VfdRequest | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<CatalogueItem | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [toast, setToast] = useState("");
+  const portal: Portal = session?.role ?? "entity";
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/requests").then((response) => response.ok ? response.json() : Promise.reject()),
-      fetch("/api/catalogue").then((response) => response.ok ? response.json() : Promise.reject()),
-    ]).then(([requestData, catalogueData]) => {
-      if (requestData.requests?.length) setRequests(requestData.requests);
-      if (catalogueData.items?.length) setCatalogue(catalogueData.items);
-    }).catch(() => undefined);
+    let active = true;
+    async function load() {
+      try {
+        const sessionData = await apiRequest<{ user: SessionUser }>("/api/session");
+        const [requestData, catalogueData] = await Promise.all([
+          apiRequest<{ requests: VfdRequest[] }>("/api/requests"),
+          apiRequest<{ items: CatalogueItem[] }>("/api/catalogue"),
+        ]);
+        if (!active) return;
+        setSession(sessionData.user);
+        setView(sessionData.user.role === "admin" ? "pilotage" : "dashboard");
+        setRequests(requestData.requests);
+        setCatalogue(catalogueData.items);
+      } catch (error) {
+        if (!active) return;
+        const apiError = error instanceof ClientApiError ? error : new ClientApiError("Une erreur inattendue est survenue.", 500);
+        setFatalError({ message: apiError.message, status: apiError.status, requestId: apiError.requestId });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -108,70 +177,53 @@ export function VariatechApp() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  function changePortal(next: Portal) {
-    setPortal(next);
-    setView(next === "entity" ? "dashboard" : "pilotage");
-    setSelected(null);
+  async function changeDevelopmentRole(role: UserRole) {
+    if (!session?.devMode || role === session.role) return;
+    try {
+      await apiRequest<{ ok: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ role }) });
+      window.location.reload();
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "Changement de profil impossible.");
+    }
   }
 
   async function updateStatus(item: VfdRequest, status: RequestStatus, assignedProduct?: string) {
-    const optimistic = { ...item, status, ...(assignedProduct !== undefined ? { assignedProduct } : {}) };
-    setRequests((current) => current.map((request) => request.id === item.id ? optimistic : request));
-    setSelected(optimistic);
     try {
-      const response = await fetch("/api/requests", {
+      const data = await apiRequest<{ request: VfdRequest }>("/api/requests", {
         method: "PATCH",
-        headers: { "content-type": "application/json" },
         body: JSON.stringify({ id: item.id, status, assignedProduct }),
       });
-      if (!response.ok) throw new Error();
-      const data = await response.json();
       setRequests((current) => current.map((request) => request.id === item.id ? data.request : request));
       setSelected(data.request);
       setToast("La demande a été mise à jour.");
-    } catch {
-      setToast("Mise à jour enregistrée dans la démonstration locale.");
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "La mise à jour a échoué.");
     }
   }
 
-  async function addRequest(input: NewVfdRequest) {
-    try {
-      const response = await fetch("/api/requests", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setRequests((current) => [data.request, ...current]);
-      setToast(`Demande ${data.request.reference} soumise avec succès.`);
-    } catch {
-      const nextId = Math.max(...requests.map((item) => item.id), 0) + 1;
-      const now = new Date().toISOString();
-      const fallback: VfdRequest = {
-        ...input,
-        id: nextId,
-        reference: `VFD-${new Date().getFullYear()}-${String(nextId + 42).padStart(4, "0")}`,
-        status: "Soumise",
-        createdAt: now,
-        updatedAt: now,
-      };
-      setRequests((current) => [fallback, ...current]);
-      setToast(`Demande ${fallback.reference} ajoutée à la démonstration.`);
-    }
+  async function addRequest(input: NewVfdRequest, submissionId: string) {
+    const data = await apiRequest<{ request: VfdRequest; repeated?: boolean }>("/api/requests", { method: "POST", headers: { "x-idempotency-key": submissionId }, body: JSON.stringify(input) });
+    setRequests((current) => current.some((item) => item.id === data.request.id)
+      ? current.map((item) => item.id === data.request.id ? data.request : item)
+      : [data.request, ...current]);
+    setToast(`Demande ${data.request.reference} soumise avec succès.`);
     setFormOpen(false);
     setView("requests");
+    return Boolean(data.repeated);
   }
+
+  if (loading) return <AccessScreen loading />;
+  if (fatalError || !session) return <AccessScreen error={fatalError ?? { message: "Session indisponible.", status: 500 }} />;
 
   return (
     <div className="app-shell">
-      <Sidebar portal={portal} view={view} onView={setView} onPortal={changePortal} onNew={() => setFormOpen(true)} />
+      <Sidebar portal={portal} view={view} user={session} onView={setView} onNew={() => setFormOpen(true)} />
       <main className="main-area">
-        <Topbar portal={portal} onPortal={changePortal} onNew={() => setFormOpen(true)} />
+        <Topbar portal={portal} user={session} onDevelopmentRole={changeDevelopmentRole} onNew={() => setFormOpen(true)} />
         <div className="content-wrap">
           {portal === "entity" ? (
             <>
-              {view === "dashboard" && <EntityDashboard requests={requests} onNew={() => setFormOpen(true)} onSelect={setSelected} />}
+              {view === "dashboard" && <EntityDashboard user={session} requests={requests} onNew={() => setFormOpen(true)} onViewAll={() => setView("requests")} onSelect={setSelected} />}
               {view === "requests" && <RequestsView requests={requests} admin={false} onNew={() => setFormOpen(true)} onSelect={setSelected} />}
               {view === "catalogue" && <CatalogueView items={catalogue} admin={false} onSelect={setSelectedProduct} />}
             </>
@@ -185,11 +237,28 @@ export function VariatechApp() {
           )}
         </div>
       </main>
-      {formOpen && <RequestWizard onClose={() => setFormOpen(false)} onSubmit={addRequest} />}
+      {formOpen && <RequestWizard user={session} onClose={() => setFormOpen(false)} onSubmit={addRequest} />}
       {selected && <RequestPanel item={selected} admin={portal === "admin"} catalogue={catalogue} onClose={() => setSelected(null)} onUpdate={updateStatus} />}
-      {selectedProduct && <ProductPanel item={selectedProduct} admin={portal === "admin"} onClose={() => setSelectedProduct(null)} />}
-      {toast && <div className="toast" role="status"><span>✓</span>{toast}</div>}
+      {selectedProduct && <ProductPanel item={selectedProduct} admin={portal === "admin"} onClose={() => setSelectedProduct(null)} onCreate={portal === "entity" ? () => { setSelectedProduct(null); setFormOpen(true); } : undefined} />}
+      {toast && <div className="toast" role="status"><span aria-hidden="true">✓</span>{toast}</div>}
     </div>
+  );
+}
+
+function AccessScreen({ loading = false, error }: { loading?: boolean; error?: { message: string; status: number; requestId?: string } }) {
+  const accessRequired = error?.status === 401 || error?.status === 403;
+  return (
+    <main className="access-screen">
+      <section className="access-card" aria-live="polite">
+        <Logo />
+        <div className={`access-symbol ${loading ? "loading" : ""}`} aria-hidden="true">{loading ? "" : accessRequired ? "⌁" : "!"}</div>
+        <span className="eyebrow">PLATEFORME INDUSTRIELLE SÉCURISÉE</span>
+        <h1>{loading ? "Ouverture de votre espace" : accessRequired ? "Accès d’entreprise requis" : "Service indisponible"}</h1>
+        <p>{loading ? "Vérification de votre session et chargement des données…" : error?.message}</p>
+        {!loading && <button className="primary" onClick={() => window.location.reload()}>Réessayer</button>}
+        {error?.requestId && <small>Référence support : {error.requestId}</small>}
+      </section>
+    </main>
   );
 }
 
@@ -202,11 +271,11 @@ function Logo() {
   );
 }
 
-function Sidebar({ portal, view, onView, onPortal, onNew }: {
+function Sidebar({ portal, view, user, onView, onNew }: {
   portal: Portal;
   view: View;
+  user: SessionUser;
   onView: (view: View) => void;
-  onPortal: (portal: Portal) => void;
   onNew: () => void;
 }) {
   const entityNav: { key: EntityView; icon: string; label: string }[] = [
@@ -224,42 +293,37 @@ function Sidebar({ portal, view, onView, onPortal, onNew }: {
 
   return (
     <aside className="sidebar">
-      <div className="sidebar-top"><Logo /><span className="solution-label">VARIATECH SOLUTIONS</span></div>
-      <div className="portal-switch" aria-label="Choisir un portail">
-        <button className={portal === "entity" ? "active" : ""} onClick={() => onPortal("entity")}>Entité</button>
-        <button className={portal === "admin" ? "active" : ""} onClick={() => onPortal("admin")}>Administration</button>
-      </div>
+      <div className="sidebar-top"><Logo /><span className="solution-label">VARIATECH SOLUTIONS</span><span className="workspace-label">{portal === "entity" ? "Portail entité" : "Administration"}</span></div>
       {portal === "entity" && <button className="primary sidebar-cta" onClick={onNew}><span>＋</span> Nouvelle demande</button>}
       <nav className="side-nav" aria-label="Navigation principale">
         <p>{portal === "entity" ? "MON ESPACE" : "ESPACE VARIATECH"}</p>
         {nav.map((item) => (
           <button key={item.key} className={view === item.key ? "active" : ""} onClick={() => onView(item.key)}>
             <span aria-hidden="true">{item.icon}</span>{item.label}
-            {item.key === "qualification" && <em>4</em>}
           </button>
         ))}
       </nav>
       <div className="side-bottom">
-        <button><span>?</span> Centre d’aide</button>
+        <a className="help-link" href="mailto:support@variatech.ma?subject=Support%20VARIA%20Drive"><span>?</span> Centre d’aide</a>
         <div className="user-card">
-          <div className="avatar">YA</div>
-          <div><strong>{portal === "entity" ? "Youssef El Amrani" : "Nadia Berrada"}</strong><small>{portal === "entity" ? "OCP — Laverie" : "Ingénierie VARIATECH"}</small></div>
-          <span>⋮</span>
+          <div className="avatar">{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>
+          <div><strong>{user.name}</strong><small>{user.entity}</small></div>
+          <span className="session-dot" title="Session active" />
         </div>
       </div>
     </aside>
   );
 }
 
-function Topbar({ portal, onPortal, onNew }: { portal: Portal; onPortal: (portal: Portal) => void; onNew: () => void }) {
+function Topbar({ portal, user, onDevelopmentRole, onNew }: { portal: Portal; user: SessionUser; onDevelopmentRole: (role: UserRole) => void; onNew: () => void }) {
   return (
     <header className="topbar">
       <div className="mobile-brand"><Logo /></div>
-      <div className="crumb"><span>Jorf Lasfar</span><b>/</b>{portal === "entity" ? "Portail Entité" : "Administration VARIATECH"}</div>
+      <div className="crumb"><span>Jorf Lasfar</span><b>/</b>{portal === "entity" ? user.entity : "Administration VARIATECH"}</div>
       <div className="top-actions">
+        <span className="secure-session"><i /> Session sécurisée</span>
         {portal === "entity" && <button className="top-new" onClick={onNew}>＋ <span>Nouvelle demande</span></button>}
-        <button className="icon-button" aria-label="Notifications"><span>•</span>♢</button>
-        <button className="mobile-switch" onClick={() => onPortal(portal === "entity" ? "admin" : "entity")}>{portal === "entity" ? "Admin" : "Entité"}</button>
+        {user.devMode && <button className="environment-switch" onClick={() => onDevelopmentRole(portal === "entity" ? "admin" : "entity")}>Test : {portal === "entity" ? "ouvrir admin" : "ouvrir entité"}</button>}
       </div>
     </header>
   );
@@ -274,27 +338,28 @@ function SectionTitle({ eyebrow, title, description, action }: { eyebrow?: strin
   );
 }
 
-function EntityDashboard({ requests, onNew, onSelect }: { requests: VfdRequest[]; onNew: () => void; onSelect: (item: VfdRequest) => void }) {
+function EntityDashboard({ user, requests, onNew, onViewAll, onSelect }: { user: SessionUser; requests: VfdRequest[]; onNew: () => void; onViewAll: () => void; onSelect: (item: VfdRequest) => void }) {
   const totalUnits = requests.reduce((sum, item) => sum + item.quantity, 0);
   const totalPower = requests.reduce((sum, item) => sum + item.motorPowerKw * item.quantity, 0);
   const active = requests.filter((item) => !["Clôturée", "Commande confirmée"].includes(item.status)).length;
+  const missing = requests.filter((item) => item.status === "Complément requis").length;
   return (
     <>
       <SectionTitle
         eyebrow="PORTAIL ENTITÉ"
-        title="Bonjour Youssef,"
+        title={`Bonjour ${user.name.split(/\s+/)[0]},`}
         description="Suivez vos besoins VFD et transmettez des spécifications complètes à VARIATECH."
         action={<button className="primary desktop-action" onClick={onNew}>＋ Créer une demande</button>}
       />
       <div className="metric-grid">
-        <Metric label="Demandes actives" value={String(active)} trend="2 à compléter" tone="orange" icon="↗" />
+        <Metric label="Demandes actives" value={String(active)} trend={`${missing} à compléter`} tone="orange" icon="↗" />
         <Metric label="VFD recensés" value={String(totalUnits)} trend="Toutes puissances" tone="green" icon="∑" />
         <Metric label="Puissance cumulée" value={`${formatNumber(totalPower, 1)} kW`} trend="Calcul exact" tone="blue" icon="ϟ" />
-        <Metric label="Demandes validées" value={String(requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length)} trend="Derniers 30 jours" tone="violet" icon="✓" />
+        <Metric label="Demandes validées" value={String(requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length)} trend="Workflow avancé" tone="violet" icon="✓" />
       </div>
       <div className="dashboard-grid">
         <section className="card span-2">
-          <div className="card-head"><div><h2>Demandes récentes</h2><p>Derniers besoins transmis par votre entité</p></div><button className="link-button">Voir toutes →</button></div>
+          <div className="card-head"><div><h2>Demandes récentes</h2><p>Derniers besoins transmis par votre entité</p></div><button className="link-button" onClick={onViewAll}>Voir toutes →</button></div>
           <RequestTable rows={requests.slice(0, 4)} onSelect={onSelect} compact />
         </section>
         <section className="card action-card">
@@ -334,9 +399,13 @@ function Metric({ label, value, trend, tone, icon }: { label: string; value: str
 function RequestsView({ requests, admin, onNew, onSelect }: { requests: VfdRequest[]; admin: boolean; onNew: () => void; onSelect: (item: VfdRequest) => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("Tous les statuts");
+  const [voltage, setVoltage] = useState("Toutes les tensions");
+  const voltages = useMemo(() => [...new Set(requests.map((item) => item.nominalVoltageV))].sort((a, b) => a - b), [requests]);
   const filtered = requests.filter((item) => {
     const matchesQuery = `${item.reference} ${item.equipmentTag} ${item.entity} ${item.application}`.toLowerCase().includes(query.toLowerCase());
-    return matchesQuery && (status === "Tous les statuts" || item.status === status);
+    const matchesStatus = status === "Tous les statuts" || item.status === status;
+    const matchesVoltage = voltage === "Toutes les tensions" || item.nominalVoltageV === Number(voltage);
+    return matchesQuery && matchesStatus && matchesVoltage;
   });
   return (
     <>
@@ -344,13 +413,13 @@ function RequestsView({ requests, admin, onNew, onSelect }: { requests: VfdReque
         eyebrow={admin ? "QUALIFICATION TECHNIQUE" : "RECENSEMENT VFD"}
         title={admin ? "Demandes à analyser" : "Mes demandes"}
         description={admin ? "Vérifiez les spécifications et associez la solution VARIATECH adaptée." : "Consultez, filtrez et suivez l’avancement de chaque besoin transmis."}
-        action={!admin ? <button className="primary" onClick={onNew}>＋ Nouvelle demande</button> : <button className="outline-button">⇩ Exporter</button>}
+        action={!admin ? <button className="primary" onClick={onNew}>＋ Nouvelle demande</button> : <button className="outline-button" onClick={() => exportRequests(filtered, "demandes-vfd.csv")}>⇩ Exporter CSV</button>}
       />
       <section className="card table-card">
         <div className="filters">
           <label className="search-field"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une référence, un tag, une entité…" /></label>
           <select value={status} onChange={(e) => setStatus(e.target.value)}><option>Tous les statuts</option>{REQUEST_STATUSES.map((item) => <option key={item}>{item}</option>)}</select>
-          <select defaultValue="Toutes les tensions"><option>Toutes les tensions</option><option>400 V</option><option>660 V</option><option>690 V</option></select>
+          <select value={voltage} onChange={(event) => setVoltage(event.target.value)}><option>Toutes les tensions</option>{voltages.map((value) => <option key={value} value={value}>{value} V</option>)}</select>
           <span className="result-count">{filtered.length} demande{filtered.length > 1 ? "s" : ""}</span>
         </div>
         <RequestTable rows={filtered} onSelect={onSelect} admin={admin} />
@@ -365,7 +434,7 @@ function RequestTable({ rows, onSelect, compact = false, admin = false }: { rows
       <table className="request-table">
         <thead><tr><th>Référence</th>{admin && <th>Entité</th>}<th>Équipement</th><th>Caractéristiques</th><th>Qté</th><th>Échéance</th><th>Statut</th><th /></tr></thead>
         <tbody>{rows.map((item) => (
-          <tr key={item.id} onClick={() => onSelect(item)}>
+          <tr key={item.id} onClick={() => onSelect(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onSelect(item); }} tabIndex={0}>
             <td><strong>{item.reference}</strong><small>{formatDate(item.createdAt)}</small></td>
             {admin && <td><strong>{item.entity.replace("OCP — ", "")}</strong><small>{item.workshop}</small></td>}
             <td><strong>{item.equipmentTag}</strong><small>{item.application}</small></td>
@@ -400,7 +469,7 @@ function AdminDashboard({ requests, onSelect, onViewAll }: { requests: VfdReques
   ] as const;
   return (
     <>
-      <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Consolidation Jorf Lasfar" description="Une lecture opérationnelle des besoins VFD déclarés par l’ensemble des entités." action={<button className="outline-button">⇩ Rapport consolidé</button>} />
+      <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Consolidation Jorf Lasfar" description="Une lecture opérationnelle des besoins VFD déclarés par l’ensemble des entités." action={<button className="outline-button" onClick={() => exportRequests(requests, "rapport-vfd-jorf-lasfar.csv")}>⇩ Rapport CSV</button>} />
       <div className="metric-grid admin-metrics">
         <Metric label="VFD demandés" value={String(totalUnits)} trend={`${requests.length} demandes`} tone="green" icon="∑" />
         <Metric label="Puissance installée" value={`${formatNumber(totalPower, 1)} kW`} trend="Somme puissance × quantité" tone="blue" icon="ϟ" />
@@ -411,9 +480,9 @@ function AdminDashboard({ requests, onSelect, onViewAll }: { requests: VfdReques
         <section className="card span-2 pipeline-card">
           <div className="card-head"><div><h2>Pipeline de qualification</h2><p>Répartition des demandes selon l’étape en cours</p></div><button className="link-button" onClick={onViewAll}>Ouvrir la file →</button></div>
           <div className="pipeline-bars">{pipeline.map(([label, value, color]) => (
-            <div key={label}><div><span>{label}</span><strong>{value}</strong></div><div className="bar"><i style={{ width: `${Math.max(8, value * 24)}%`, background: color }} /></div></div>
+            <div key={label}><div><span>{label}</span><strong>{value}</strong></div><div className="bar"><i style={{ width: `${Math.min(100, Math.max(8, value * 24))}%`, background: color }} /></div></div>
           ))}</div>
-          <div className="pipeline-total"><span>Volume total qualifié</span><strong>{totalUnits} unités</strong><span className="delta">↗ 18% ce trimestre</span></div>
+          <div className="pipeline-total"><span>Volume total recensé</span><strong>{totalUnits} unités</strong><span className="delta">Consolidation automatique</span></div>
         </section>
         <section className="card voltage-card">
           <div className="card-head"><div><h2>Répartition tension</h2><p>Unités recensées</p></div></div>
@@ -436,12 +505,16 @@ function VoltageDonut({ requests }: { requests: VfdRequest[] }) {
   }, {});
   const entries = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((sum, [, value]) => sum + value, 0);
-  const first = entries[0]?.[1] ?? 0;
-  const angle = total ? (first / total) * 360 : 0;
+  const palette = ["#176558", "#d0a34c", "#5e7fa8", "#8a6da8", "#a5634a"];
+  const segments = entries.map(([, value], index) => {
+    const start = total ? (entries.slice(0, index).reduce((sum, [, entryValue]) => sum + entryValue, 0) / total) * 360 : 0;
+    const end = start + (total ? (value / total) * 360 : 0);
+    return `${palette[index % palette.length]} ${start}deg ${end}deg`;
+  }).join(", ");
   return (
     <div className="donut-wrap">
-      <div className="donut" style={{ background: `conic-gradient(#176558 0deg ${angle}deg, #d0a34c ${angle}deg 360deg)` }}><div><strong>{total}</strong><span>VFD</span></div></div>
-      <div className="donut-legend">{entries.map(([label, value], index) => <div key={label}><i className={index === 0 ? "green-dot" : "gold-dot"} /><span>{label}</span><strong>{value}</strong></div>)}</div>
+      <div className="donut" style={{ background: `conic-gradient(${segments || "#dfe7e4 0deg 360deg"})` }}><div><strong>{total}</strong><span>VFD</span></div></div>
+      <div className="donut-legend">{entries.map(([label, value], index) => <div key={label}><i style={{ background: palette[index % palette.length] }} /><span>{label}</span><strong>{value}</strong></div>)}</div>
     </div>
   );
 }
@@ -464,7 +537,7 @@ function ConsolidationView({ requests }: { requests: VfdRequest[] }) {
   const maxEntity = Math.max(...byEntity.map(([, value]) => value), 1);
   return (
     <>
-      <SectionTitle eyebrow="ANALYSE DES VOLUMES" title="Consolidation des besoins" description="Regroupez les puissances exactes saisies pour orienter les priorités industrielles et fournisseurs." action={<button className="primary">⇩ Exporter en Excel</button>} />
+      <SectionTitle eyebrow="ANALYSE DES VOLUMES" title="Consolidation des besoins" description="Regroupez les puissances exactes saisies pour orienter les priorités industrielles et fournisseurs." action={<button className="primary" onClick={() => exportRequests(requests, "consolidation-vfd.csv")}>⇩ Exporter CSV</button>} />
       <div className="consolidation-summary">
         <div><span>Puissances distinctes</span><strong>{new Set(requests.map((item) => item.motorPowerKw)).size}</strong><small>Aucun palier imposé</small></div>
         <div><span>Tensions recensées</span><strong>{new Set(requests.map((item) => item.nominalVoltageV)).size}</strong><small>Valeurs déclarées</small></div>
@@ -480,20 +553,25 @@ function ConsolidationView({ requests }: { requests: VfdRequest[] }) {
           {byEntity.map(([entity, value]) => <div className="entity-bar" key={entity}><div><span>{entity}</span><strong>{value}</strong></div><div><i style={{ width: `${(value / maxEntity) * 100}%` }} /></div></div>)}
         </section>
       </div>
-      <section className="insight-banner"><div className="insight-icon">◎</div><div><strong>Lecture industrielle</strong><p>Les références 690 V concentrent la majorité de la puissance cumulée. Les volumes consolidés permettent de prioriser qualification, stock critique et assemblage local.</p></div><button>Préparer une consultation →</button></section>
+      <section className="insight-banner"><div className="insight-icon">◎</div><div><strong>Lecture industrielle</strong><p>La matrice met en évidence les tensions et puissances dominantes. Son export permet de préparer la qualification et la consultation fournisseur sans exposer les données partenaires aux entités.</p></div><button onClick={() => exportRequests(requests, "consultation-vfd.csv")}>Préparer l’export →</button></section>
     </>
   );
 }
 
 function CatalogueView({ items, admin, onSelect }: { items: CatalogueItem[]; admin: boolean; onSelect: (item: CatalogueItem) => void }) {
   const [query, setQuery] = useState("");
-  const filtered = items.filter((item) => `${item.name} ${item.reference} ${item.applications.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
+  const [filter, setFilter] = useState<"all" | "400" | "690" | "available">("all");
+  const filtered = items.filter((item) => {
+    const matchesQuery = `${item.name} ${item.reference} ${item.applications.join(" ")}`.toLowerCase().includes(query.toLowerCase());
+    const matchesFilter = filter === "all" || (filter === "available" ? item.status === "Disponible" : item.voltageV === Number(filter));
+    return matchesQuery && matchesFilter;
+  });
   return (
     <>
-      <SectionTitle eyebrow={admin ? "RÉFÉRENTIEL PRODUIT" : "SOLUTIONS VARIATECH"} title={admin ? "Catalogue & équivalences" : "Catalogue VFD dynamique"} description={admin ? "Gérez les références VARIATECH et les données partenaires strictement internes." : "Explorez les solutions qualifiées. La puissance reste une caractéristique produit, jamais un choix imposé."} action={admin ? <button className="primary">＋ Ajouter une référence</button> : undefined} />
+      <SectionTitle eyebrow={admin ? "RÉFÉRENTIEL PRODUIT" : "SOLUTIONS VARIATECH"} title={admin ? "Catalogue & équivalences" : "Catalogue VFD dynamique"} description={admin ? "Consultez les références VARIATECH et les données partenaires strictement internes." : "Explorez les solutions qualifiées. La puissance reste une caractéristique produit, jamais un choix imposé."} />
       <div className="catalogue-toolbar">
         <label className="search-field"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Référence, gamme ou application…" /></label>
-        <div className="filter-chips"><button className="active">Toutes</button><button>400 V</button><button>690 V</button><button>Disponible</button></div>
+        <div className="filter-chips" aria-label="Filtrer le catalogue">{[["all", "Toutes"], ["400", "400 V"], ["690", "690 V"], ["available", "Disponible"]].map(([key, label]) => <button key={key} className={filter === key ? "active" : ""} onClick={() => setFilter(key as typeof filter)}>{label}</button>)}</div>
       </div>
       <div className="catalogue-grid">{filtered.map((item) => (
         <button type="button" className="product-card" key={item.id} onClick={() => onSelect(item)} aria-label={`Ouvrir la fiche ${item.reference}`}>
@@ -501,6 +579,7 @@ function CatalogueView({ items, admin, onSelect }: { items: CatalogueItem[]; adm
           <div className="product-body"><span className="product-ref">{item.reference}</span><h2>{item.name}</h2><div className="product-specs"><div><small>Puissance</small><strong>{formatNumber(item.powerKw, 1)} kW</strong></div><div><small>Tension</small><strong>{item.voltageV} V</strong></div><div><small>Courant</small><strong>{item.currentA} A</strong></div><div><small>Protection</small><strong>{item.ipRating}</strong></div></div><div className="tags">{item.protocols.slice(0, 2).map((protocol) => <span key={protocol}>{protocol}</span>)}</div><span className="product-link">Voir la fiche complète <span>→</span></span></div>
         </button>
       ))}</div>
+      {!filtered.length && <div className="empty-state card"><span>⌕</span><strong>Aucune solution ne correspond</strong><p>Modifiez la recherche ou transmettez votre besoin exact pour qualification.</p></div>}
       <div className="catalogue-note"><span>i</span><p><strong>Vous ne trouvez pas la puissance recherchée ?</strong> Créez votre demande avec les valeurs exactes de votre moteur. VARIATECH qualifiera la solution adaptée, même si elle n’est pas encore publiée au catalogue.</p></div>
     </>
   );
@@ -511,9 +590,10 @@ function StatusProduct({ status }: { status: CatalogueItem["status"] }) {
   return <span className={`product-status ${tone}`}><i />{status}</span>;
 }
 
-function RequestWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (request: NewVfdRequest) => Promise<void> }) {
+function RequestWizard({ user, onClose, onSubmit }: { user: SessionUser; onClose: () => void; onSubmit: (request: NewVfdRequest, submissionId: string) => Promise<boolean> }) {
   const [step, setStep] = useState(1);
-  const [data, setData] = useState<NewVfdRequest>({ ...blankRequest });
+  const [submissionId] = useState(() => crypto.randomUUID());
+  const [data, setData] = useState<NewVfdRequest>({ ...blankRequest, entity: user.entity, email: user.email, requesterName: user.name });
   const [file, setFile] = useState<File | null>(null);
   const [extraFiles, setExtraFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -536,8 +616,12 @@ function RequestWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (
     if (step === 1 && (!data.entity || !data.requesterName || !data.email || !data.equipmentTag || !data.equipmentName)) return "Renseignez tous les champs obligatoires de l'identification.";
     if (step === 2 && (!(data.motorPowerKw > 0) || !(data.nominalVoltageV > 0) || !(data.nominalCurrentA > 0))) return "Puissance, tension et courant moteur doivent être supérieurs à zéro.";
     if (step === 2 && !file) return "Ajoutez la photo obligatoire de la plaque signalétique.";
-    if (step === 3 && (!(data.supplyVoltageV > 0) || !(data.requiredCurrentA > 0))) return "Renseignez la tension d’alimentation et le courant requis.";
+    if (step === 3 && (!(data.supplyVoltageV > 0) || !(data.outputVoltageV > 0) || !(data.requiredCurrentA > 0) || !data.network.trim())) return "Renseignez les tensions d’alimentation et de sortie, le courant requis et le réseau.";
+    if (step === 3 && data.minOutputFrequencyHz >= data.maxOutputFrequencyHz) return "La fréquence minimale doit être inférieure à la fréquence maximale.";
     if (step === 5 && (!data.desiredDate || !(data.quantity > 0))) return "Renseignez la quantité et la date souhaitée.";
+    if (step === 5 && data.desiredDate < new Date().toISOString().slice(0, 10)) return "La date souhaitée ne peut pas être antérieure à aujourd’hui.";
+    if (step === 5 && !/^IP[0-6][0-9]K?$/i.test(data.ipRating)) return "Saisissez un indice de protection valide, par exemple IP54.";
+    if (step === 5 && extraFiles.length > 11) return "Vous pouvez ajouter jusqu’à 11 documents en plus de la plaque signalétique.";
     return "";
   }
 
@@ -553,20 +637,31 @@ function RequestWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (
     const message = validateCurrent();
     if (message) return setError(message);
     setSubmitting(true);
-    const files = file ? [file, ...extraFiles] : extraFiles;
-    const attachments: string[] = [];
-    for (const attachment of files) {
-      let filename = attachment.name;
-      try {
+    setError("");
+    const documentIds: number[] = [];
+    try {
+      const files = file ? [file, ...extraFiles] : extraFiles;
+      if (files.some((attachment) => attachment.size > 8 * 1024 * 1024)) {
+        throw new Error("Chaque fichier doit avoir une taille inférieure ou égale à 8 Mo.");
+      }
+      for (const attachment of files) {
         const body = new FormData();
         body.append("file", attachment);
-        const response = await fetch("/api/uploads", { method: "POST", body });
-        if (response.ok) filename = (await response.json()).filename;
-      } catch { /* The request can still be demonstrated locally. */ }
-      attachments.push(filename);
+        const uploaded = await apiRequest<{ document: { id: number; filename: string } }>("/api/uploads", { method: "POST", body });
+        documentIds.push(uploaded.document.id);
+      }
+      const repeated = await onSubmit({ ...data, documentIds }, submissionId);
+      if (repeated && documentIds.length) {
+        await apiRequest("/api/uploads", { method: "DELETE", body: JSON.stringify({ ids: documentIds }) }).catch(() => undefined);
+      }
+    } catch (submitError) {
+      if (documentIds.length) {
+        await apiRequest("/api/uploads", { method: "DELETE", body: JSON.stringify({ ids: documentIds }) }).catch(() => undefined);
+      }
+      setError(submitError instanceof Error ? submitError.message : "La demande n’a pas pu être transmise.");
+    } finally {
+      setSubmitting(false);
     }
-    await onSubmit({ ...data, attachments });
-    setSubmitting(false);
   }
 
   return (
@@ -576,12 +671,12 @@ function RequestWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (
         <div className="wizard-progress">{steps.map((label, index) => <button type="button" key={label} className={step === index + 1 ? "active" : step > index + 1 ? "done" : ""} onClick={() => index + 1 < step && setStep(index + 1)}><span>{step > index + 1 ? "✓" : index + 1}</span><b>{label}</b></button>)}</div>
         <div className="wizard-content">
           {step === 1 && <FormStep title="Identification du besoin" text="Localisez précisément l’équipement et son demandeur.">
-            <div className="form-grid"><Field label="Site *"><input value={data.site} onChange={(e) => field("site", e.target.value)} /></Field><Field label="Entité *"><select value={data.entity} onChange={(e) => field("entity", e.target.value)}><option value="">Sélectionner l’entité</option><option>OCP — Laverie</option><option>OCP — Maroc Phosphore III-IV</option><option>OCP — EMAPHOS</option><option>OCP — Pakistan Maroc Phosphore</option><option>OCP — Infrastructure</option></select></Field><Field label="Atelier"><input value={data.workshop} onChange={(e) => field("workshop", e.target.value)} placeholder="Ex. Pompage eau de mer" /></Field><Field label="Unité"><input value={data.unit} onChange={(e) => field("unit", e.target.value)} placeholder="Ex. Station P-04" /></Field><Field label="Nom du demandeur *"><input value={data.requesterName} onChange={(e) => field("requesterName", e.target.value)} /></Field><Field label="Fonction"><input value={data.requesterRole} onChange={(e) => field("requesterRole", e.target.value)} /></Field><Field label="Email professionnel *"><input type="email" value={data.email} onChange={(e) => field("email", e.target.value)} /></Field><Field label="Téléphone"><input value={data.phone} onChange={(e) => field("phone", e.target.value)} /></Field><Field label="Tag équipement *"><input value={data.equipmentTag} onChange={(e) => field("equipmentTag", e.target.value)} placeholder="Ex. P-4102-A" /></Field><Field label="Désignation *"><input value={data.equipmentName} onChange={(e) => field("equipmentName", e.target.value)} /></Field><Field label="Application *"><select value={data.application} onChange={(e) => field("application", e.target.value)}>{["Pompe", "Ventilateur", "Convoyeur", "Compresseur", "Agitateur", "Scraper", "Autre"].map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Nature du besoin *"><select value={data.needType} onChange={(e) => field("needType", e.target.value)}>{["Nouveau VFD", "Remplacement d’un VFD existant", "Retrofit", "Remplacement pour obsolescence", "Stock de sécurité", "Amélioration énergétique", "Autre"].map((item) => <option key={item}>{item}</option>)}</select></Field></div>
+            <div className="form-grid"><Field label="Site *"><input value={data.site} onChange={(e) => field("site", e.target.value)} /></Field><Field label="Entité"><input value={data.entity} readOnly aria-readonly="true" /></Field><Field label="Atelier"><input value={data.workshop} onChange={(e) => field("workshop", e.target.value)} placeholder="Ex. Pompage eau de mer" /></Field><Field label="Unité"><input value={data.unit} onChange={(e) => field("unit", e.target.value)} placeholder="Ex. Station P-04" /></Field><Field label="Nom du demandeur *"><input value={data.requesterName} onChange={(e) => field("requesterName", e.target.value)} /></Field><Field label="Fonction"><input value={data.requesterRole} onChange={(e) => field("requesterRole", e.target.value)} /></Field><Field label="Email professionnel"><input type="email" value={data.email} readOnly aria-readonly="true" /></Field><Field label="Téléphone"><input value={data.phone} onChange={(e) => field("phone", e.target.value)} /></Field><Field label="Tag équipement *"><input value={data.equipmentTag} onChange={(e) => field("equipmentTag", e.target.value)} placeholder="Ex. P-4102-A" /></Field><Field label="Désignation *"><input value={data.equipmentName} onChange={(e) => field("equipmentName", e.target.value)} /></Field><Field label="Application *"><select value={data.application} onChange={(e) => field("application", e.target.value)}>{["Pompe", "Ventilateur", "Convoyeur", "Compresseur", "Agitateur", "Scraper", "Autre"].map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Nature du besoin *"><select value={data.needType} onChange={(e) => field("needType", e.target.value)}>{["Nouveau VFD", "Remplacement d’un VFD existant", "Retrofit", "Remplacement pour obsolescence", "Stock de sécurité", "Amélioration énergétique", "Autre"].map((item) => <option key={item}>{item}</option>)}</select></Field></div>
           </FormStep>}
           {step === 2 && <FormStep title="Caractéristiques du moteur" text="Recopiez les valeurs exactes indiquées sur la plaque signalétique.">
             <div className="form-callout"><span>ϟ</span><p><strong>Aucun palier de puissance n’est imposé.</strong> Saisissez la valeur réelle, avec décimales si nécessaire.</p></div>
             <div className="form-grid three"><NumberField label="Puissance moteur *" unit="kW" value={data.motorPowerKw} onChange={(v) => numeric("motorPowerKw", v)} /><NumberField label="Tension nominale *" unit="V" value={data.nominalVoltageV} onChange={(v) => numeric("nominalVoltageV", v)} /><NumberField label="Courant nominal *" unit="A" value={data.nominalCurrentA} onChange={(v) => numeric("nominalCurrentA", v)} /><NumberField label="Fréquence" unit="Hz" value={data.frequencyHz} onChange={(v) => numeric("frequencyHz", v)} /><NumberField label="Vitesse nominale" unit="tr/min" value={data.speedRpm} onChange={(v) => numeric("speedRpm", v)} /><NumberField label="Nombre de moteurs" unit="moteur(s)" value={data.motorCount} onChange={(v) => numeric("motorCount", v)} /><Field label="Type de moteur"><select value={data.motorType} onChange={(e) => field("motorType", e.target.value)}><option>Asynchrone</option><option>Synchrone</option><option>Moteur à aimants permanents</option><option>Autre</option></select></Field></div>
-            <label className={`upload-zone ${file ? "has-file" : ""}`}><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /><span>{file ? "✓" : "⇧"}</span><div><strong>{file ? file.name : "Photo de la plaque signalétique *"}</strong><small>{file ? `${formatNumber(file.size / 1024, 1)} Ko — prêt à envoyer` : "JPG, PNG, WEBP ou PDF · 10 Mo maximum"}</small></div><b>{file ? "Modifier" : "Choisir un fichier"}</b></label>
+            <label className={`upload-zone ${file ? "has-file" : ""}`}><input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /><span>{file ? "✓" : "⇧"}</span><div><strong>{file ? file.name : "Photo de la plaque signalétique *"}</strong><small>{file ? `${formatNumber(file.size / 1024, 1)} Ko — prêt à envoyer` : "JPG, PNG, WEBP ou PDF · 8 Mo maximum"}</small></div><b>{file ? "Modifier" : "Choisir un fichier"}</b></label>
           </FormStep>}
           {step === 3 && <FormStep title="Spécifications électriques du VFD" text="Définissez précisément le réseau, les performances et les options de protection.">
             <div className="form-grid three"><NumberField label="Tension d’alimentation *" unit="V" value={data.supplyVoltageV} onChange={(v) => numeric("supplyVoltageV", v)} /><NumberField label="Tension de sortie" unit="V" value={data.outputVoltageV} onChange={(v) => numeric("outputVoltageV", v)} /><NumberField label="Courant requis *" unit="A" value={data.requiredCurrentA} onChange={(v) => numeric("requiredCurrentA", v)} /><NumberField label="Fréquence minimale" unit="Hz" value={data.minOutputFrequencyHz} onChange={(v) => numeric("minOutputFrequencyHz", v)} /><NumberField label="Fréquence maximale" unit="Hz" value={data.maxOutputFrequencyHz} onChange={(v) => numeric("maxOutputFrequencyHz", v)} /><NumberField label="Surcharge requise" unit="%" value={data.overloadPercent} onChange={(v) => numeric("overloadPercent", v)} /><Field label="Réseau"><input value={data.network} onChange={(e) => field("network", e.target.value)} placeholder="Ex. 690 V IT" /></Field><Field label="Régime de neutre"><input value={data.neutralSystem ?? ""} onChange={(e) => field("neutralSystem", e.target.value)} placeholder="Ex. IT, TN-S" /></Field><NumberField label="Longueur câble moteur" unit="m" value={data.motorCableLengthM ?? 0} onChange={(v) => numeric("motorCableLengthM", v)} /></div>
@@ -592,9 +687,9 @@ function RequestWizard({ onClose, onSubmit }: { onClose: () => void; onSubmit: (
             <CheckboxGroup title="Signaux et retours nécessaires" values={["Marche / arrêt", "Arrêt d’urgence", "Consigne 4–20 mA", "Consigne 0–10 V", "Retour vitesse", "Retour courant", "Entrées / sorties TOR", "Entrées / sorties analogiques", "Codeur"]} selected={data.options} onToggle={toggleOption} />
           </FormStep>}
           {step === 5 && <FormStep title="Installation & exploitation" text="Finalisez les contraintes de site, l’échéance et les services attendus.">
-            <div className="form-grid three"><Field label="Type d’installation"><select value={data.installation} onChange={(e) => field("installation", e.target.value)}><option>Intérieure — armoire</option><option>Intérieure — coffret</option><option>Extérieure — armoire</option><option>Extérieure — coffret</option></select></Field><NumberField label="Température ambiante" unit="°C" value={data.ambientTemperatureC} onChange={(v) => numeric("ambientTemperatureC", v)} /><NumberField label="Altitude" unit="m" value={data.altitudeM} onChange={(v) => numeric("altitudeM", v)} /><NumberField label="Humidité ambiante" unit="%" value={data.ambientHumidityPercent ?? 0} onChange={(v) => numeric("ambientHumidityPercent", v)} /><Field label="Indice de protection"><input value={data.ipRating} onChange={(e) => field("ipRating", e.target.value)} placeholder="Ex. IP55" /></Field><Field label="Dimensions disponibles"><input value={data.availableDimensions ?? ""} onChange={(e) => field("availableDimensions", e.target.value)} placeholder="L × H × P en mm" /></Field><NumberField label="Quantité demandée *" unit="VFD" value={data.quantity} onChange={(v) => numeric("quantity", v)} /><Field label="Niveau de criticité"><select value={data.criticality} onChange={(e) => field("criticality", e.target.value as NewVfdRequest["criticality"])}><option>Faible</option><option>Moyenne</option><option>Haute</option><option>Critique</option></select></Field><Field label="Date souhaitée *"><input type="date" value={data.desiredDate} onChange={(e) => field("desiredDate", e.target.value)} /></Field><Field label="État de l’équipement"><select value={data.equipmentState ?? "En service"} onChange={(e) => field("equipmentState", e.target.value)}><option>En service</option><option>À l’arrêt</option></select></Field></div>
+            <div className="form-grid three"><Field label="Type d’installation"><select value={data.installation} onChange={(e) => field("installation", e.target.value)}><option>Intérieure — armoire</option><option>Intérieure — coffret</option><option>Extérieure — armoire</option><option>Extérieure — coffret</option></select></Field><NumberField label="Température ambiante" unit="°C" min={-50} value={data.ambientTemperatureC} onChange={(v) => numeric("ambientTemperatureC", v)} /><NumberField label="Altitude" unit="m" min={-500} value={data.altitudeM} onChange={(v) => numeric("altitudeM", v)} /><NumberField label="Humidité ambiante" unit="%" value={data.ambientHumidityPercent ?? 0} onChange={(v) => numeric("ambientHumidityPercent", v)} /><Field label="Indice de protection"><input value={data.ipRating} onChange={(e) => field("ipRating", e.target.value.toUpperCase())} placeholder="Ex. IP55" /></Field><Field label="Dimensions disponibles"><input value={data.availableDimensions ?? ""} onChange={(e) => field("availableDimensions", e.target.value)} placeholder="L × H × P en mm" /></Field><NumberField label="Quantité demandée *" unit="VFD" value={data.quantity} onChange={(v) => numeric("quantity", v)} /><Field label="Niveau de criticité"><select value={data.criticality} onChange={(e) => field("criticality", e.target.value as NewVfdRequest["criticality"])}><option>Faible</option><option>Moyenne</option><option>Haute</option><option>Critique</option></select></Field><Field label="Date souhaitée *"><input type="date" min={new Date().toISOString().slice(0, 10)} value={data.desiredDate} onChange={(e) => field("desiredDate", e.target.value)} /></Field><Field label="État de l’équipement"><select value={data.equipmentState ?? "En service"} onChange={(e) => field("equipmentState", e.target.value)}><option>En service</option><option>À l’arrêt</option></select></Field></div>
             <CheckboxGroup title="Contraintes et services associés" values={["Présence de poussière", "Environnement corrosif", "Refroidissement renforcé", "Arrêt possible pour installation", "Schémas électriques disponibles", "Mise en service", "Formation", "Pièces de rechange"]} selected={[...data.options, ...(data.shutdownPossible ? ["Arrêt possible pour installation"] : []), ...(data.electricalDiagrams ? ["Schémas électriques disponibles"] : []), ...(data.commissioning ? ["Mise en service"] : []), ...(data.training ? ["Formation"] : []), ...(data.spareParts ? ["Pièces de rechange"] : [])]} onToggle={(value) => value === "Arrêt possible pour installation" ? field("shutdownPossible", !data.shutdownPossible) : value === "Schémas électriques disponibles" ? field("electricalDiagrams", !data.electricalDiagrams) : value === "Mise en service" ? field("commissioning", !data.commissioning) : value === "Formation" ? field("training", !data.training) : value === "Pièces de rechange" ? field("spareParts", !data.spareParts) : toggleOption(value)} />
-            <label className="upload-zone optional-upload"><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setExtraFiles(Array.from(e.target.files ?? []))} /><span>{extraFiles.length ? "✓" : "＋"}</span><div><strong>{extraFiles.length ? `${extraFiles.length} document(s) complémentaire(s)` : "Photos de l’installation et schémas"}</strong><small>Pièces jointes facultatives · JPG, PNG, WEBP ou PDF</small></div><b>{extraFiles.length ? "Modifier" : "Ajouter"}</b></label>
+            <label className="upload-zone optional-upload"><input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setExtraFiles(Array.from(e.target.files ?? []))} /><span>{extraFiles.length ? "✓" : "＋"}</span><div><strong>{extraFiles.length ? `${extraFiles.length} document(s) complémentaire(s)` : "Photos de l’installation et schémas"}</strong><small>Pièces jointes facultatives · 8 Mo maximum par fichier</small></div><b>{extraFiles.length ? "Modifier" : "Ajouter"}</b></label>
             <Field label="Commentaires complémentaires"><textarea value={data.comments} onChange={(e) => field("comments", e.target.value)} rows={3} placeholder="Contraintes d’arrêt, dimensions disponibles, régime de neutre, DCS associé…" /></Field>
           </FormStep>}
           {error && <div className="form-error">! {error}</div>}
@@ -613,8 +708,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <label className="field"><span>{label}</span>{children}</label>;
 }
 
-function NumberField({ label, unit, value, onChange }: { label: string; unit: string; value: number; onChange: (value: string) => void }) {
-  return <Field label={label}><div className="number-input"><input type="number" min="0" step="any" value={value || ""} onChange={(e) => onChange(e.target.value)} inputMode="decimal" /><span>{unit}</span></div></Field>;
+function NumberField({ label, unit, value, min = 0, onChange }: { label: string; unit: string; value: number; min?: number; onChange: (value: string) => void }) {
+  return <Field label={label}><div className="number-input"><input type="number" min={min} step="any" value={value || ""} onChange={(e) => onChange(e.target.value)} inputMode="decimal" /><span>{unit}</span></div></Field>;
 }
 
 function CheckboxGroup({ title, values, selected, onToggle }: { title: string; values: string[]; selected: string[]; onToggle: (value: string) => void }) {
@@ -638,10 +733,10 @@ function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: Vfd
             <DetailSection title="Installation"><Detail label="Configuration" value={item.installation} /><Detail label="Ambiance" value={`${item.ambientTemperatureC} °C · ${item.altitudeM} m`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Volume" value={`${item.quantity} VFD`} accent /></DetailSection>
             {admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Données partenaire industriel</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "À définir"} /><Detail label="Modèle équivalent" value={item.partnerModel ?? "À définir"} /><Detail label="Coût d’achat indicatif" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "À consulter"} /><Detail label="Délai fournisseur" value={item.supplierLeadTime ?? "À consulter"} /><Detail label="Niveau d’intégration" value={item.integrationLevel ?? "À définir"} /><Detail label="Pièces de rechange" value={item.spareAvailability ?? "À confirmer"} /></div></section>}
           </>}
-          {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Document transmis avec la demande</small></div><button>↓</button></div>)}<button className="upload-more">＋ Ajouter un document</button></div>}
+          {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.toLowerCase().endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Pièce sécurisée rattachée à la demande</small></div><b className="document-state">Reçu</b></div>)}</div>}
           {tab === "history" && <div className="history-list">{[["Demande mise à jour", item.updatedAt], ["Spécifications transmises", item.createdAt], ["Demande créée", item.createdAt]].map(([label, date], index) => <div key={`${label}-${index}`}><i /><span><strong>{label}</strong><small>{formatDate(date)}</small></span></div>)}</div>}
         </div>
-        <footer>{admin ? <><button className="outline-button">Demander un complément</button><button className="primary" onClick={() => onUpdate(item, "Validée")}>Valider les spécifications</button></> : <><button className="outline-button">Télécharger la fiche</button><button className="primary">Contacter VARIATECH</button></>}</footer>
+        <footer>{admin ? <><button className="outline-button" onClick={() => onUpdate(item, "Complément requis")}>Demander un complément</button><button className="primary" onClick={() => onUpdate(item, "Validée")}>Valider les spécifications</button></> : <><button className="outline-button" onClick={() => window.print()}>Imprimer la fiche</button><a className="primary button-link" href={`mailto:support@variatech.ma?subject=${encodeURIComponent(`Demande ${item.reference}`)}`}>Contacter VARIATECH</a></>}</footer>
       </aside>
     </div>
   );
@@ -655,6 +750,6 @@ function Detail({ label, value, accent = false, wide = false }: { label: string;
   return <div className={`detail-item ${wide ? "wide" : ""}`}><span>{label}</span><strong className={accent ? "accent" : ""}>{value}</strong></div>;
 }
 
-function ProductPanel({ item, admin, onClose }: { item: CatalogueItem; admin: boolean; onClose: () => void }) {
-  return <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true"><aside className="detail-panel product-panel"><header><div><span className="eyebrow">FICHE PRODUIT</span><h2>{item.reference}</h2><p>{item.name}</p></div><button className="close-button" onClick={onClose}>×</button></header><div className="product-panel-hero"><div className="drive-unit large"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><div><StatusProduct status={item.status} /><h3>{item.powerKw} kW · {item.currentA} A</h3><p>Solution industrielle configurée pour les applications {item.applications.join(", ").toLowerCase()}.</p></div></div><div className="detail-content"><DetailSection title="Caractéristiques nominales"><Detail label="Puissance" value={`${item.powerKw} kW`} accent /><Detail label="Tension" value={`${item.voltageV} V`} /><Detail label="Courant" value={`${item.currentA} A`} /><Detail label="Surcharge" value={`${item.overloadPercent}%`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Protocoles" value={item.protocols.join(" · ")} /></DetailSection><DetailSection title="Options disponibles">{item.options.map((option) => <span className="option-line" key={option}>✓ {option}</span>)}</DetailSection><div className="document-buttons"><button>↓ Fiche technique</button><button>↓ Manuel utilisateur</button><button>↓ Guide d’installation</button></div>{admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}</div><footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <button className="primary">Modifier la référence</button> : <button className="primary">Créer un besoin associé</button>}</footer></aside></div>;
+function ProductPanel({ item, admin, onClose, onCreate }: { item: CatalogueItem; admin: boolean; onClose: () => void; onCreate?: () => void }) {
+  return <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true"><aside className="detail-panel product-panel"><header><div><span className="eyebrow">FICHE PRODUIT</span><h2>{item.reference}</h2><p>{item.name}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header><div className="product-panel-hero"><div className="drive-unit large"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><div><StatusProduct status={item.status} /><h3>{item.powerKw} kW · {item.currentA} A</h3><p>Solution industrielle configurée pour les applications {item.applications.join(", ").toLowerCase()}.</p></div></div><div className="detail-content"><DetailSection title="Caractéristiques nominales"><Detail label="Puissance" value={`${item.powerKw} kW`} accent /><Detail label="Tension" value={`${item.voltageV} V`} /><Detail label="Courant" value={`${item.currentA} A`} /><Detail label="Surcharge" value={`${item.overloadPercent}%`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Protocoles" value={item.protocols.join(" · ")} /></DetailSection><DetailSection title="Options disponibles">{item.options.map((option) => <span className="option-line" key={option}>✓ {option}</span>)}</DetailSection><div className="documentation-note"><span>DOC</span><div><strong>Documentation technique</strong><small>Fiche technique, manuel utilisateur et guide d’installation disponibles auprès de VARIATECH.</small></div></div>{admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}</div><footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Modification réservée au référentiel maître</span> : <button className="primary" onClick={onCreate}>Créer un besoin associé</button>}</footer></aside></div>;
 }

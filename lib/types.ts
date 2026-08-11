@@ -103,5 +103,31 @@ export type CatalogueItem = {
 
 export type NewVfdRequest = Omit<
   VfdRequest,
-  "id" | "reference" | "status" | "createdAt" | "updatedAt"
->;
+  | "id"
+  | "reference"
+  | "status"
+  | "assignedProduct"
+  | "partnerReference"
+  | "partnerModel"
+  | "purchaseCost"
+  | "supplierLeadTime"
+  | "warranty"
+  | "integrationLevel"
+  | "spareAvailability"
+  | "attachments"
+  | "createdAt"
+  | "updatedAt"
+> & { documentIds: number[] };
+
+export type PersistedNewVfdRequest = Omit<NewVfdRequest, "documentIds"> & { attachments: string[] };
+
+export type UserRole = "entity" | "admin";
+
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  entity: string;
+  devMode: boolean;
+};

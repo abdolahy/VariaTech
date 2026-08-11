@@ -3,7 +3,9 @@
   "name": "varia-drive-platform",
   "main": "worker/index.ts",
   "compatibility_date": "2026-08-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ENVIRONMENT": "production"
+  },
   "assets": {
     "directory": "dist/client",
     "binding": "ASSETS"
@@ -12,7 +14,8 @@
     {
       "binding": "DB",
       "database_name": "varia-drive-db",
-      "database_id": "replace-with-d1-database-id"
+      "database_id": "replace-with-d1-database-id",
+      "migrations_dir": "drizzle"
     }
   ],
   "r2_buckets": [

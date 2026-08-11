@@ -1,0 +1,8 @@
+ENVIRONMENT=development
+DEV_AUTH_BYPASS=true
+DEV_SEED_DATA=true
+CF_ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
+CF_ACCESS_AUD=replace-with-access-application-audience
+VARIATECH_ADMIN_EMAILS=admin@variatech.ma
+ALLOWED_EMAIL_DOMAINS=ocp.ma,variatech.ma
+ENTITY_EMAIL_MAP={"y.elamrani@ocp.ma":"OCP — Laverie"}
