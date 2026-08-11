@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 type DemandScenario = {
@@ -25,10 +26,9 @@ async function checkOption(page: Page, name: string) {
 }
 
 async function openEntityPortal(page: Page) {
-  await page.goto("/");
+  await page.context().addCookies([{ name: "varia_dev_role", value: "entity", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/portal");
   await expect(page.getByText("Session sécurisée")).toBeVisible();
-  const switchToEntity = page.getByRole("button", { name: "Test : ouvrir entité" });
-  if (await switchToEntity.isVisible()) await switchToEntity.click();
   await expect(page.getByText("PORTAIL ENTITÉ", { exact: true })).toBeVisible();
 }
 
@@ -113,6 +113,11 @@ test("parcours complet entité, qualification administrateur et retour utilisate
     criticality: "Moyenne",
   };
 
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Les besoins terrain, structurés pour décision." })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Accéder au portail/ })).toHaveAttribute("href", "/portal");
+  await expect(page.getByRole("link", { name: /Accéder à l’administration/ })).toHaveAttribute("href", "/admin");
+
   await openEntityPortal(page);
   const createdFirst = await createDemand(page, first);
 
@@ -121,6 +126,15 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await expect(panel.getByText("75 kW", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: /Documents/ }).click();
   await expect(panel.getByText("og.png", { exact: true })).toBeVisible();
+  const attachmentDownloadPromise = page.waitForEvent("download");
+  await panel.getByRole("link", { name: "Télécharger" }).click();
+  const attachmentDownload = await attachmentDownloadPromise;
+  expect(attachmentDownload.suggestedFilename()).toBe("og.png");
+  const requestPdfPromise = page.waitForEvent("download");
+  await panel.getByRole("button", { name: /Télécharger la fiche/ }).click();
+  const requestPdf = await requestPdfPromise;
+  expect(requestPdf.suggestedFilename()).toBe(`${createdFirst.reference}-fiche-technique.pdf`);
+  expect((await readFile(await requestPdf.path())).subarray(0, 5).toString()).toBe("%PDF-");
   await panel.getByLabel("Fermer").click();
 
   const createdSecond = await createDemand(page, second);
@@ -133,9 +147,17 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   panel = page.getByRole("dialog", { name: "VDX-690-090" });
   await expect(panel.getByText("75 kW · 90 A")).toBeVisible();
   await expect(panel.getByText("Référence partenaire")).toHaveCount(0);
+  const productPdfPromise = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "Télécharger", exact: true }).click();
+  const productPdf = await productPdfPromise;
+  expect(productPdf.suggestedFilename()).toBe("VDX-690-090-fiche-produit.pdf");
+  expect((await readFile(await productPdf.path())).subarray(0, 5).toString()).toBe("%PDF-");
   await panel.getByLabel("Fermer").click();
 
-  await page.getByRole("button", { name: "Test : ouvrir admin" }).click();
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Accès non autorisé" })).toBeVisible();
+  await page.context().addCookies([{ name: "varia_dev_role", value: "admin", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/admin");
   await expect(page.getByText("CENTRE DE PILOTAGE")).toBeVisible();
   await page.getByRole("button", { name: "Qualification" }).click();
   await page.getByPlaceholder("Rechercher une référence, un tag, une entité…").fill(first.tag);
@@ -155,12 +177,19 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await page.getByRole("button", { name: "Consolidation" }).click();
   await expect(page.getByText("Consolidation des besoins")).toBeVisible();
   await expect(page.getByText("75 kW", { exact: true }).first()).toBeVisible();
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exporter CSV" }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe("consolidation-vfd.csv");
+  const excelPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter Excel" }).click();
+  const excel = await excelPromise;
+  expect(excel.suggestedFilename()).toBe("consolidation-vfd.xlsx");
+  expect((await readFile(await excel.path())).subarray(0, 2).toString()).toBe("PK");
+  const pdfPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter PDF" }).click();
+  const pdf = await pdfPromise;
+  expect(pdf.suggestedFilename()).toBe("consolidation-vfd.pdf");
+  expect((await readFile(await pdf.path())).subarray(0, 5).toString()).toBe("%PDF-");
 
-  await page.getByRole("button", { name: "Test : ouvrir entité" }).click();
+  await page.context().addCookies([{ name: "varia_dev_role", value: "entity", domain: "127.0.0.1", path: "/" }]);
+  await page.goto("/portal");
   await expect(page.getByText("PORTAIL ENTITÉ", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mes demandes" }).click();
   await page.getByPlaceholder("Rechercher une référence, un tag, une entité…").fill(first.tag);
@@ -176,4 +205,10 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await expect(page.getByRole("dialog", { name: "Demande de variateur de vitesse" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Demande de variateur de vitesse" })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/portal");
+  await page.getByRole("link", { name: "Se déconnecter" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Choisissez votre espace" })).toBeVisible();
 });

@@ -12,6 +12,7 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "test:all": "npm run lint && npm run typecheck && npm test && npm run test:e2e",
+    "preview:capture": "CAPTURE_PREVIEWS=1 playwright test tests/e2e/visual-preview.spec.ts",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "typecheck": "tsc --noEmit",
     "db:apply:local": "wrangler d1 migrations apply varia-drive-db --local",
