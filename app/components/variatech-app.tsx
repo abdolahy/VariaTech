@@ -79,6 +79,21 @@ function exportRequests(requests: VfdRequest[], filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function useModal(onClose: () => void) {
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [onClose]);
+}
+
 const blankRequest: NewVfdRequest = {
   site: "Jorf Lasfar",
   entity: "",
@@ -196,8 +211,10 @@ export function VariatechApp() {
       setRequests((current) => current.map((request) => request.id === item.id ? data.request : request));
       setSelected(data.request);
       setToast("La demande a été mise à jour.");
+      return true;
     } catch (error) {
       setToast(error instanceof Error ? error.message : "La mise à jour a échoué.");
+      return false;
     }
   }
 
@@ -237,11 +254,32 @@ export function VariatechApp() {
           )}
         </div>
       </main>
+      <MobileNav portal={portal} view={view} onView={(next) => { setView(next); setSelected(null); setSelectedProduct(null); }} />
       {formOpen && <RequestWizard user={session} onClose={() => setFormOpen(false)} onSubmit={addRequest} />}
       {selected && <RequestPanel item={selected} admin={portal === "admin"} catalogue={catalogue} onClose={() => setSelected(null)} onUpdate={updateStatus} />}
       {selectedProduct && <ProductPanel item={selectedProduct} admin={portal === "admin"} onClose={() => setSelectedProduct(null)} onCreate={portal === "entity" ? () => { setSelectedProduct(null); setFormOpen(true); } : undefined} />}
       {toast && <div className="toast" role="status"><span aria-hidden="true">✓</span>{toast}</div>}
     </div>
+  );
+}
+
+function MobileNav({ portal, view, onView }: { portal: Portal; view: View; onView: (view: View) => void }) {
+  const items: { key: View; icon: string; label: string }[] = portal === "entity"
+    ? [
+      { key: "dashboard", icon: "⌂", label: "Accueil" },
+      { key: "requests", icon: "≡", label: "Demandes" },
+      { key: "catalogue", icon: "◇", label: "Catalogue" },
+    ]
+    : [
+      { key: "pilotage", icon: "⌂", label: "Pilotage" },
+      { key: "qualification", icon: "≡", label: "Demandes" },
+      { key: "consolidation", icon: "▥", label: "Volumes" },
+      { key: "catalogue", icon: "◇", label: "Catalogue" },
+    ];
+  return (
+    <nav className={`mobile-nav ${portal}`} aria-label="Navigation mobile">
+      {items.map((item) => <button type="button" key={item.key} className={view === item.key ? "active" : ""} onClick={() => onView(item.key)} aria-current={view === item.key ? "page" : undefined}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></button>)}
+    </nav>
   );
 }
 
@@ -434,7 +472,7 @@ function RequestTable({ rows, onSelect, compact = false, admin = false }: { rows
       <table className="request-table">
         <thead><tr><th>Référence</th>{admin && <th>Entité</th>}<th>Équipement</th><th>Caractéristiques</th><th>Qté</th><th>Échéance</th><th>Statut</th><th /></tr></thead>
         <tbody>{rows.map((item) => (
-          <tr key={item.id} onClick={() => onSelect(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onSelect(item); }} tabIndex={0}>
+          <tr key={item.id} onClick={() => onSelect(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item); } }} tabIndex={0}>
             <td><strong>{item.reference}</strong><small>{formatDate(item.createdAt)}</small></td>
             {admin && <td><strong>{item.entity.replace("OCP — ", "")}</strong><small>{item.workshop}</small></td>}
             <td><strong>{item.equipmentTag}</strong><small>{item.application}</small></td>
@@ -442,7 +480,7 @@ function RequestTable({ rows, onSelect, compact = false, admin = false }: { rows
             <td><strong>{item.quantity}</strong></td>
             <td><strong>{formatDate(item.desiredDate)}</strong><small className={`criticality ${item.criticality.toLowerCase()}`}>{item.criticality}</small></td>
             <td><StatusBadge status={item.status} /></td>
-            <td><button className="row-action" aria-label={`Ouvrir ${item.reference}`}>→</button></td>
+            <td><button type="button" className="row-action" onClick={(event) => { event.stopPropagation(); onSelect(item); }} aria-label={`Ouvrir ${item.reference}`}>→</button></td>
           </tr>
         ))}</tbody>
       </table>
@@ -560,7 +598,8 @@ function ConsolidationView({ requests }: { requests: VfdRequest[] }) {
 
 function CatalogueView({ items, admin, onSelect }: { items: CatalogueItem[]; admin: boolean; onSelect: (item: CatalogueItem) => void }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "400" | "690" | "available">("all");
+  const [filter, setFilter] = useState("all");
+  const voltages = useMemo(() => [...new Set(items.map((item) => item.voltageV))].sort((a, b) => a - b), [items]);
   const filtered = items.filter((item) => {
     const matchesQuery = `${item.name} ${item.reference} ${item.applications.join(" ")}`.toLowerCase().includes(query.toLowerCase());
     const matchesFilter = filter === "all" || (filter === "available" ? item.status === "Disponible" : item.voltageV === Number(filter));
@@ -571,7 +610,7 @@ function CatalogueView({ items, admin, onSelect }: { items: CatalogueItem[]; adm
       <SectionTitle eyebrow={admin ? "RÉFÉRENTIEL PRODUIT" : "SOLUTIONS VARIATECH"} title={admin ? "Catalogue & équivalences" : "Catalogue VFD dynamique"} description={admin ? "Consultez les références VARIATECH et les données partenaires strictement internes." : "Explorez les solutions qualifiées. La puissance reste une caractéristique produit, jamais un choix imposé."} />
       <div className="catalogue-toolbar">
         <label className="search-field"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Référence, gamme ou application…" /></label>
-        <div className="filter-chips" aria-label="Filtrer le catalogue">{[["all", "Toutes"], ["400", "400 V"], ["690", "690 V"], ["available", "Disponible"]].map(([key, label]) => <button key={key} className={filter === key ? "active" : ""} onClick={() => setFilter(key as typeof filter)}>{label}</button>)}</div>
+        <div className="filter-chips" aria-label="Filtrer le catalogue">{[["all", "Toutes"], ...voltages.map((value) => [String(value), `${value} V`]), ["available", "Disponible"]].map(([key, label]) => <button type="button" key={key} className={filter === key ? "active" : ""} onClick={() => setFilter(key)}>{label}</button>)}</div>
       </div>
       <div className="catalogue-grid">{filtered.map((item) => (
         <button type="button" className="product-card" key={item.id} onClick={() => onSelect(item)} aria-label={`Ouvrir la fiche ${item.reference}`}>
@@ -591,6 +630,7 @@ function StatusProduct({ status }: { status: CatalogueItem["status"] }) {
 }
 
 function RequestWizard({ user, onClose, onSubmit }: { user: SessionUser; onClose: () => void; onSubmit: (request: NewVfdRequest, submissionId: string) => Promise<boolean> }) {
+  useModal(onClose);
   const [step, setStep] = useState(1);
   const [submissionId] = useState(() => crypto.randomUUID());
   const [data, setData] = useState<NewVfdRequest>({ ...blankRequest, entity: user.entity, email: user.email, requesterName: user.name });
@@ -668,7 +708,7 @@ function RequestWizard({ user, onClose, onSubmit }: { user: SessionUser; onClose
     <div className="modal-backdrop wizard-backdrop" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
       <form className="wizard" onSubmit={submit}>
         <header className="wizard-head"><div><span className="eyebrow">NOUVEAU RECENSEMENT</span><h2 id="wizard-title">Demande de variateur de vitesse</h2><p>Les valeurs sont saisies librement selon votre installation.</p></div><button type="button" className="close-button" onClick={onClose} aria-label="Fermer">×</button></header>
-        <div className="wizard-progress">{steps.map((label, index) => <button type="button" key={label} className={step === index + 1 ? "active" : step > index + 1 ? "done" : ""} onClick={() => index + 1 < step && setStep(index + 1)}><span>{step > index + 1 ? "✓" : index + 1}</span><b>{label}</b></button>)}</div>
+        <div className="wizard-progress">{steps.map((label, index) => <button type="button" key={label} disabled={index + 1 > step} className={step === index + 1 ? "active" : step > index + 1 ? "done" : ""} onClick={() => setStep(index + 1)}><span>{step > index + 1 ? "✓" : index + 1}</span><b>{label}</b></button>)}</div>
         <div className="wizard-content">
           {step === 1 && <FormStep title="Identification du besoin" text="Localisez précisément l’équipement et son demandeur.">
             <div className="form-grid"><Field label="Site *"><input value={data.site} onChange={(e) => field("site", e.target.value)} /></Field><Field label="Entité"><input value={data.entity} readOnly aria-readonly="true" /></Field><Field label="Atelier"><input value={data.workshop} onChange={(e) => field("workshop", e.target.value)} placeholder="Ex. Pompage eau de mer" /></Field><Field label="Unité"><input value={data.unit} onChange={(e) => field("unit", e.target.value)} placeholder="Ex. Station P-04" /></Field><Field label="Nom du demandeur *"><input value={data.requesterName} onChange={(e) => field("requesterName", e.target.value)} /></Field><Field label="Fonction"><input value={data.requesterRole} onChange={(e) => field("requesterRole", e.target.value)} /></Field><Field label="Email professionnel"><input type="email" value={data.email} readOnly aria-readonly="true" /></Field><Field label="Téléphone"><input value={data.phone} onChange={(e) => field("phone", e.target.value)} /></Field><Field label="Tag équipement *"><input value={data.equipmentTag} onChange={(e) => field("equipmentTag", e.target.value)} placeholder="Ex. P-4102-A" /></Field><Field label="Désignation *"><input value={data.equipmentName} onChange={(e) => field("equipmentName", e.target.value)} /></Field><Field label="Application *"><select value={data.application} onChange={(e) => field("application", e.target.value)}>{["Pompe", "Ventilateur", "Convoyeur", "Compresseur", "Agitateur", "Scraper", "Autre"].map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Nature du besoin *"><select value={data.needType} onChange={(e) => field("needType", e.target.value)}>{["Nouveau VFD", "Remplacement d’un VFD existant", "Retrofit", "Remplacement pour obsolescence", "Stock de sécurité", "Amélioration énergétique", "Autre"].map((item) => <option key={item}>{item}</option>)}</select></Field></div>
@@ -716,14 +756,23 @@ function CheckboxGroup({ title, values, selected, onToggle }: { title: string; v
   return <div className="checkbox-group"><span>{title}</span><div>{values.map((value) => <label key={value}><input type="checkbox" checked={selected.includes(value)} onChange={() => onToggle(value)} /><i>✓</i>{value}</label>)}</div></div>;
 }
 
-function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: VfdRequest; admin: boolean; catalogue: CatalogueItem[]; onClose: () => void; onUpdate: (item: VfdRequest, status: RequestStatus, assignedProduct?: string) => void }) {
+function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: VfdRequest; admin: boolean; catalogue: CatalogueItem[]; onClose: () => void; onUpdate: (item: VfdRequest, status: RequestStatus, assignedProduct?: string) => Promise<boolean> }) {
+  useModal(onClose);
   const [tab, setTab] = useState<"technical" | "documents" | "history">("technical");
+  const [updating, setUpdating] = useState(false);
+
+  async function applyUpdate(status: RequestStatus, assignedProduct?: string) {
+    if (updating) return;
+    setUpdating(true);
+    await onUpdate(item, status, assignedProduct);
+    setUpdating(false);
+  }
   return (
-    <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true">
+    <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="request-panel-title">
       <aside className="detail-panel">
-        <header><div><span className="eyebrow">{admin ? "DOSSIER TECHNIQUE" : "MA DEMANDE"}</span><h2>{item.reference}</h2><p>{item.equipmentTag} · {item.equipmentName}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header>
+        <header><div><span className="eyebrow">{admin ? "DOSSIER TECHNIQUE" : "MA DEMANDE"}</span><h2 id="request-panel-title">{item.reference}</h2><p>{item.equipmentTag} · {item.equipmentName}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header>
         <div className="detail-summary"><StatusBadge status={item.status} /><span className={`criticality ${item.criticality.toLowerCase()}`}>{item.criticality}</span><small>Mis à jour le {formatDate(item.updatedAt)}</small></div>
-        {admin && <div className="admin-actions"><label><span>Étape du workflow</span><select value={item.status} onChange={(e) => onUpdate(item, e.target.value as RequestStatus)}>{REQUEST_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label><label><span>Solution VARIATECH</span><select value={item.assignedProduct ?? ""} onChange={(e) => onUpdate(item, "Solution proposée", e.target.value)}><option value="">À qualifier</option>{catalogue.map((product) => <option key={product.reference}>{product.reference}</option>)}</select></label></div>}
+        {admin && <div className="admin-actions"><label><span>Étape du workflow</span><select value={item.status} disabled={updating} onChange={(e) => applyUpdate(e.target.value as RequestStatus)}>{REQUEST_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label><label><span>Solution VARIATECH</span><select value={item.assignedProduct ?? ""} disabled={updating} onChange={(e) => applyUpdate(e.target.value ? "Solution proposée" : "Qualification technique", e.target.value)}><option value="">À qualifier</option>{catalogue.map((product) => <option key={product.reference}>{product.reference}</option>)}</select></label>{updating && <span className="inline-progress" role="status"><i /> Mise à jour…</span>}</div>}
         <div className="detail-tabs"><button className={tab === "technical" ? "active" : ""} onClick={() => setTab("technical")}>Spécifications</button><button className={tab === "documents" ? "active" : ""} onClick={() => setTab("documents")}>Documents <span>{item.attachments.length}</span></button><button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Historique</button></div>
         <div className="detail-content">
           {tab === "technical" && <>
@@ -736,7 +785,7 @@ function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: Vfd
           {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.toLowerCase().endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Pièce sécurisée rattachée à la demande</small></div><b className="document-state">Reçu</b></div>)}</div>}
           {tab === "history" && <div className="history-list">{[["Demande mise à jour", item.updatedAt], ["Spécifications transmises", item.createdAt], ["Demande créée", item.createdAt]].map(([label, date], index) => <div key={`${label}-${index}`}><i /><span><strong>{label}</strong><small>{formatDate(date)}</small></span></div>)}</div>}
         </div>
-        <footer>{admin ? <><button className="outline-button" onClick={() => onUpdate(item, "Complément requis")}>Demander un complément</button><button className="primary" onClick={() => onUpdate(item, "Validée")}>Valider les spécifications</button></> : <><button className="outline-button" onClick={() => window.print()}>Imprimer la fiche</button><a className="primary button-link" href={`mailto:support@variatech.ma?subject=${encodeURIComponent(`Demande ${item.reference}`)}`}>Contacter VARIATECH</a></>}</footer>
+        <footer>{admin ? <><button className="outline-button" disabled={updating} onClick={() => applyUpdate("Complément requis")}>Demander un complément</button><button className="primary" disabled={updating} onClick={() => applyUpdate("Validée")}>{updating ? "Mise à jour…" : "Valider les spécifications"}</button></> : <><button className="outline-button" onClick={() => window.print()}>Imprimer la fiche</button><a className="primary button-link" href={`mailto:support@variatech.ma?subject=${encodeURIComponent(`Demande ${item.reference}`)}`}>Contacter VARIATECH</a></>}</footer>
       </aside>
     </div>
   );
@@ -751,5 +800,6 @@ function Detail({ label, value, accent = false, wide = false }: { label: string;
 }
 
 function ProductPanel({ item, admin, onClose, onCreate }: { item: CatalogueItem; admin: boolean; onClose: () => void; onCreate?: () => void }) {
-  return <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true"><aside className="detail-panel product-panel"><header><div><span className="eyebrow">FICHE PRODUIT</span><h2>{item.reference}</h2><p>{item.name}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header><div className="product-panel-hero"><div className="drive-unit large"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><div><StatusProduct status={item.status} /><h3>{item.powerKw} kW · {item.currentA} A</h3><p>Solution industrielle configurée pour les applications {item.applications.join(", ").toLowerCase()}.</p></div></div><div className="detail-content"><DetailSection title="Caractéristiques nominales"><Detail label="Puissance" value={`${item.powerKw} kW`} accent /><Detail label="Tension" value={`${item.voltageV} V`} /><Detail label="Courant" value={`${item.currentA} A`} /><Detail label="Surcharge" value={`${item.overloadPercent}%`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Protocoles" value={item.protocols.join(" · ")} /></DetailSection><DetailSection title="Options disponibles">{item.options.map((option) => <span className="option-line" key={option}>✓ {option}</span>)}</DetailSection><div className="documentation-note"><span>DOC</span><div><strong>Documentation technique</strong><small>Fiche technique, manuel utilisateur et guide d’installation disponibles auprès de VARIATECH.</small></div></div>{admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}</div><footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Modification réservée au référentiel maître</span> : <button className="primary" onClick={onCreate}>Créer un besoin associé</button>}</footer></aside></div>;
+  useModal(onClose);
+  return <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="product-panel-title"><aside className="detail-panel product-panel"><header><div><span className="eyebrow">FICHE PRODUIT</span><h2 id="product-panel-title">{item.reference}</h2><p>{item.name}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header><div className="product-panel-hero"><div className="drive-unit large"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><div><StatusProduct status={item.status} /><h3>{item.powerKw} kW · {item.currentA} A</h3><p>Solution industrielle configurée pour les applications {item.applications.join(", ").toLowerCase()}.</p></div></div><div className="detail-content"><DetailSection title="Caractéristiques nominales"><Detail label="Puissance" value={`${item.powerKw} kW`} accent /><Detail label="Tension" value={`${item.voltageV} V`} /><Detail label="Courant" value={`${item.currentA} A`} /><Detail label="Surcharge" value={`${item.overloadPercent}%`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Protocoles" value={item.protocols.join(" · ")} /></DetailSection><DetailSection title="Options disponibles">{item.options.map((option) => <span className="option-line" key={option}>✓ {option}</span>)}</DetailSection><div className="documentation-note"><span>DOC</span><div><strong>Documentation technique</strong><small>Fiche technique, manuel utilisateur et guide d’installation disponibles auprès de VARIATECH.</small></div></div>{admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}</div><footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Modification réservée au référentiel maître</span> : <button className="primary" onClick={onCreate}>Créer un besoin associé</button>}</footer></aside></div>;
 }

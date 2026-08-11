@@ -445,10 +445,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 body { min-width: 320px; font-size: 14px; line-height: 1.5; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button, .button-link { transition: border-color .16s ease, background-color .16s ease, color .16s ease, transform .16s ease, box-shadow .16s ease; }
+button:not(:disabled):active, .button-link:active { transform: translateY(1px) scale(.985); }
+button:disabled { cursor: not-allowed; opacity: .58; }
 a { color: inherit; }
 .primary { min-height: 42px; padding: 11px 18px; border-radius: 9px; font-size: 13px; text-decoration: none; }
+.primary:hover { box-shadow: 0 10px 24px rgba(16,91,76,.2); }
 .button-link { display: inline-flex; align-items: center; justify-content: center; }
 .outline-button { min-height: 42px; padding: 10px 15px; border-radius: 9px; font-size: 13px; }
+.outline-button:hover { background: #f7faf8; box-shadow: 0 5px 14px rgba(20,51,46,.06); }
+.link-button { min-height: 36px; padding: 7px 3px; border-radius: 6px; }
+.link-button:hover { color: var(--green-800); background: #f1f7f4; }
 
 .sidebar { width: 276px; padding: 30px 21px 20px; background: radial-gradient(circle at 10% 102%, rgba(213,173,88,.09), transparent 28%), linear-gradient(170deg, #0a3c34 0%, #082f29 58%, #06241f 100%); }
 .sidebar-top { padding: 0 10px 22px; }
@@ -502,6 +508,7 @@ a { color: inherit; }
 .status { gap: 6px; padding: 6px 9px; border-radius: 999px; font-size: 10px; }
 .criticality { padding: 3px 6px; font-size: 8px !important; }
 .row-action { width: 31px; height: 31px; border-radius: 7px; }
+.row-action:hover { border-color: #86aea3; color: white; background: var(--green-700); box-shadow: 0 6px 14px rgba(20,108,89,.17); }
 .table-footer { padding: 12px 24px; font-size: 10px; }
 
 .action-card { padding: 27px; }
@@ -547,6 +554,8 @@ a { color: inherit; }
 
 .catalogue-toolbar { margin-bottom: 21px; }
 .filter-chips button { padding: 9px 14px; font-size: 11px; }
+.filter-chips button:hover { border-color: #8fb2a8; color: var(--green-800); background: #f3f8f6; }
+.filter-chips button.active:hover { color: white; background: var(--green-800); }
 .catalogue-grid { gap: 19px; }
 .product-card { border-radius: 14px; }
 .product-visual { min-height: 170px; }
@@ -571,6 +580,8 @@ a { color: inherit; }
 .wizard-progress { padding: 0 30px; }
 .wizard-progress button { height: 58px; font-size: 11px; }
 .wizard-progress button span { width: 23px; height: 23px; font-size: 9px; }
+.wizard-progress button:disabled { opacity: 1; cursor: not-allowed; }
+.wizard-progress button:not(:disabled):hover { color: var(--green-800); background: #f2f7f5; }
 .wizard-content { padding: 29px 31px 34px; }
 .form-step-head h3 { font-size: 18px; }
 .form-step-head p { font-size: 12px; }
@@ -600,6 +611,9 @@ a { color: inherit; }
 .admin-actions { padding: 17px 31px; }
 .admin-actions label { font-size: 10px; }
 .admin-actions select { height: 40px; border-radius: 8px; font-size: 12px; }
+.admin-actions select:disabled { cursor: wait; background: #edf2f0; }
+.inline-progress { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 7px; color: var(--green-700); font-size: 10px; font-weight: 700; }
+.inline-progress i { width: 12px; height: 12px; border: 2px solid #c7ddd6; border-top-color: var(--green-700); border-radius: 50%; animation: access-spin .7s linear infinite; }
 .detail-tabs { padding: 0 31px; }
 .detail-tabs button { height: 49px; font-size: 11px; }
 .detail-tabs span { font-size: 9px; }
@@ -628,6 +642,7 @@ a { color: inherit; }
 .documentation-note small { margin-top: 3px; color: var(--muted); font-size: 10px; }
 .read-only-note { color: var(--muted); font-size: 11px; }
 .toast { max-width: 430px; padding: 15px 18px; border-radius: 10px; font-size: 12px; }
+.mobile-nav { display: none; }
 
 .access-screen { min-height: 100vh; display: grid; place-items: center; padding: 28px; overflow: hidden; background: radial-gradient(circle at 18% 15%, rgba(213,173,88,.12), transparent 27%), radial-gradient(circle at 86% 82%, rgba(55,129,109,.14), transparent 30%), #072f29; }
 .access-card { position: relative; width: min(520px, 100%); display: grid; justify-items: center; padding: 50px 48px; border: 1px solid rgba(255,255,255,.11); border-radius: 20px; color: white; background: rgba(8,48,41,.82); box-shadow: 0 35px 100px rgba(0,0,0,.3); text-align: center; backdrop-filter: blur(16px); }
@@ -650,8 +665,14 @@ a { color: inherit; }
   .main-area { margin-left: 0; }
   .topbar { padding: 0 18px; }
   .secure-session { display: none; }
-  .content-wrap { padding: 29px 18px 50px; }
+  .content-wrap { padding: 29px 18px calc(100px + env(safe-area-inset-bottom)); }
   .top-new { min-height: 38px; font-size: 11px; }
+  .mobile-nav { position: fixed; inset: auto 12px calc(10px + env(safe-area-inset-bottom)) 12px; z-index: 35; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-height: 66px; padding: 6px; border: 1px solid rgba(207,220,216,.95); border-radius: 17px; background: rgba(255,255,255,.94); box-shadow: 0 16px 46px rgba(7,46,38,.2); backdrop-filter: blur(18px); }
+  .mobile-nav button { position: relative; display: grid; place-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 52px; padding: 4px 7px; border: 0; border-radius: 12px; color: #74817d; background: transparent; }
+  .mobile-nav button span { font-family: Arial, sans-serif; font-size: 19px; line-height: 1; }
+  .mobile-nav button small { max-width: 100%; overflow: hidden; font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-nav button.active { color: var(--green-800); background: #eaf4f0; box-shadow: inset 0 0 0 1px #d6e8e2; }
+  .mobile-nav button.active::after { content: ""; position: absolute; bottom: 3px; width: 18px; height: 2px; border-radius: 2px; background: var(--green-700); }
 }
 
 @media (max-width: 560px) {
@@ -664,6 +685,8 @@ a { color: inherit; }
   .access-card { padding: 38px 23px; }
   .access-card h1 { font-size: 24px; }
   .environment-switch { max-width: 120px; }
+  .mobile-nav { right: 8px; left: 8px; }
+  .mobile-nav button small { font-size: 8px; }
 }
 
 @media print {

@@ -11,8 +11,6 @@ Plateforme interne de recensement, qualification et consolidation des besoins en
 - stockage D1 pour les données structurées et R2 pour les documents ;
 - journal d’audit pour les créations, modifications et transferts de fichiers.
 
-Le sujet Stagiaire 2 reste volontairement séparé. Aucun échange de données n’est activé avec ce périmètre.
-
 ## Développement local
 
 Prérequis : Node.js 22.13 ou plus récent.
