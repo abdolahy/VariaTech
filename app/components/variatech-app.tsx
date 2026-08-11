@@ -147,7 +147,7 @@ const blankRequest: NewVfdRequest = {
   documentIds: [],
 };
 
-export function VariatechApp() {
+export function VariatechApp({ requiredRole }: { requiredRole: UserRole }) {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [fatalError, setFatalError] = useState<{ message: string; status: number; requestId?: string } | null>(null);
@@ -158,20 +158,31 @@ export function VariatechApp() {
   const [selectedProduct, setSelectedProduct] = useState<CatalogueItem | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const portal: Portal = session?.role ?? "entity";
+  const portal: Portal = requiredRole;
 
   useEffect(() => {
     let active = true;
     async function load() {
       try {
         const sessionData = await apiRequest<{ user: SessionUser }>("/api/session");
+        if (sessionData.user.role !== requiredRole) {
+          if (!active) return;
+          setSession(sessionData.user);
+          setFatalError({
+            status: 403,
+            message: requiredRole === "admin"
+              ? "Votre compte ne dispose pas des droits d’administration VARIATECH."
+              : "Ce compte administrateur doit utiliser l’espace VARIATECH.",
+          });
+          return;
+        }
         const [requestData, catalogueData] = await Promise.all([
           apiRequest<{ requests: VfdRequest[] }>("/api/requests"),
           apiRequest<{ items: CatalogueItem[] }>("/api/catalogue"),
         ]);
         if (!active) return;
         setSession(sessionData.user);
-        setView(sessionData.user.role === "admin" ? "pilotage" : "dashboard");
+        setView(requiredRole === "admin" ? "pilotage" : "dashboard");
         setRequests(requestData.requests);
         setCatalogue(catalogueData.items);
       } catch (error) {
@@ -184,23 +195,13 @@ export function VariatechApp() {
     }
     load();
     return () => { active = false; };
-  }, []);
+  }, [requiredRole]);
 
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 3200);
     return () => window.clearTimeout(timer);
   }, [toast]);
-
-  async function changeDevelopmentRole(role: UserRole) {
-    if (!session?.devMode || role === session.role) return;
-    try {
-      await apiRequest<{ ok: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ role }) });
-      window.location.reload();
-    } catch (error) {
-      setToast(error instanceof Error ? error.message : "Changement de profil impossible.");
-    }
-  }
 
   async function updateStatus(item: VfdRequest, status: RequestStatus, assignedProduct?: string) {
     try {
@@ -236,7 +237,7 @@ export function VariatechApp() {
     <div className="app-shell">
       <Sidebar portal={portal} view={view} user={session} onView={setView} onNew={() => setFormOpen(true)} />
       <main className="main-area">
-        <Topbar portal={portal} user={session} onDevelopmentRole={changeDevelopmentRole} onNew={() => setFormOpen(true)} />
+        <Topbar portal={portal} user={session} onNew={() => setFormOpen(true)} />
         <div className="content-wrap">
           {portal === "entity" ? (
             <>
@@ -266,15 +267,15 @@ export function VariatechApp() {
 function MobileNav({ portal, view, onView }: { portal: Portal; view: View; onView: (view: View) => void }) {
   const items: { key: View; icon: string; label: string }[] = portal === "entity"
     ? [
-      { key: "dashboard", icon: "⌂", label: "Accueil" },
-      { key: "requests", icon: "≡", label: "Demandes" },
-      { key: "catalogue", icon: "◇", label: "Catalogue" },
+      { key: "dashboard", icon: "01", label: "Accueil" },
+      { key: "requests", icon: "02", label: "Demandes" },
+      { key: "catalogue", icon: "03", label: "Catalogue" },
     ]
     : [
-      { key: "pilotage", icon: "⌂", label: "Pilotage" },
-      { key: "qualification", icon: "≡", label: "Demandes" },
-      { key: "consolidation", icon: "▥", label: "Volumes" },
-      { key: "catalogue", icon: "◇", label: "Catalogue" },
+      { key: "pilotage", icon: "01", label: "Pilotage" },
+      { key: "qualification", icon: "02", label: "Demandes" },
+      { key: "consolidation", icon: "03", label: "Volumes" },
+      { key: "catalogue", icon: "04", label: "Catalogue" },
     ];
   return (
     <nav className={`mobile-nav ${portal}`} aria-label="Navigation mobile">
@@ -290,10 +291,12 @@ function AccessScreen({ loading = false, error }: { loading?: boolean; error?: {
       <section className="access-card" aria-live="polite">
         <Logo />
         <div className={`access-symbol ${loading ? "loading" : ""}`} aria-hidden="true">{loading ? "" : accessRequired ? "⌁" : "!"}</div>
-        <span className="eyebrow">PLATEFORME INDUSTRIELLE SÉCURISÉE</span>
-        <h1>{loading ? "Ouverture de votre espace" : accessRequired ? "Accès d’entreprise requis" : "Service indisponible"}</h1>
-        <p>{loading ? "Vérification de votre session et chargement des données…" : error?.message}</p>
-        {!loading && <button className="primary" onClick={() => window.location.reload()}>Réessayer</button>}
+        <span className="eyebrow">ACCÈS VARIA DRIVE</span>
+        <h1>{loading ? "Ouverture de votre espace" : accessRequired ? "Accès non autorisé" : "Service indisponible"}</h1>
+        <p>{loading ? "Vérification de la session professionnelle…" : error?.message}</p>
+        {!loading && (accessRequired
+          ? <a className="primary button-link" href="/login">Retour à la connexion</a>
+          : <button className="primary" onClick={() => window.location.reload()}>Réessayer</button>)}
         {error?.requestId && <small>Référence support : {error.requestId}</small>}
       </section>
     </main>
@@ -317,15 +320,15 @@ function Sidebar({ portal, view, user, onView, onNew }: {
   onNew: () => void;
 }) {
   const entityNav: { key: EntityView; icon: string; label: string }[] = [
-    { key: "dashboard", icon: "⌂", label: "Vue d’ensemble" },
-    { key: "requests", icon: "≡", label: "Mes demandes" },
-    { key: "catalogue", icon: "◇", label: "Catalogue VFD" },
+    { key: "dashboard", icon: "01", label: "Vue d’ensemble" },
+    { key: "requests", icon: "02", label: "Mes demandes" },
+    { key: "catalogue", icon: "03", label: "Catalogue VFD" },
   ];
   const adminNav: { key: AdminView; icon: string; label: string }[] = [
-    { key: "pilotage", icon: "⌂", label: "Pilotage" },
-    { key: "qualification", icon: "≡", label: "Qualification" },
-    { key: "consolidation", icon: "▥", label: "Consolidation" },
-    { key: "catalogue", icon: "◇", label: "Référentiel" },
+    { key: "pilotage", icon: "01", label: "Pilotage" },
+    { key: "qualification", icon: "02", label: "Qualification" },
+    { key: "consolidation", icon: "03", label: "Consolidation" },
+    { key: "catalogue", icon: "04", label: "Référentiel" },
   ];
   const nav = portal === "entity" ? entityNav : adminNav;
 
@@ -343,6 +346,7 @@ function Sidebar({ portal, view, user, onView, onNew }: {
       </nav>
       <div className="side-bottom">
         <a className="help-link" href="mailto:support@variatech.ma?subject=Support%20VARIA%20Drive"><span>?</span> Centre d’aide</a>
+        <a className="signout-link" href="/logout"><span aria-hidden="true">↗</span> Se déconnecter</a>
         <div className="user-card">
           <div className="avatar">{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>
           <div><strong>{user.name}</strong><small>{user.entity}</small></div>
@@ -353,7 +357,7 @@ function Sidebar({ portal, view, user, onView, onNew }: {
   );
 }
 
-function Topbar({ portal, user, onDevelopmentRole, onNew }: { portal: Portal; user: SessionUser; onDevelopmentRole: (role: UserRole) => void; onNew: () => void }) {
+function Topbar({ portal, user, onNew }: { portal: Portal; user: SessionUser; onNew: () => void }) {
   return (
     <header className="topbar">
       <div className="mobile-brand"><Logo /></div>
@@ -361,7 +365,6 @@ function Topbar({ portal, user, onDevelopmentRole, onNew }: { portal: Portal; us
       <div className="top-actions">
         <span className="secure-session"><i /> Session sécurisée</span>
         {portal === "entity" && <button className="top-new" onClick={onNew}>＋ <span>Nouvelle demande</span></button>}
-        {user.devMode && <button className="environment-switch" onClick={() => onDevelopmentRole(portal === "entity" ? "admin" : "entity")}>Test : {portal === "entity" ? "ouvrir admin" : "ouvrir entité"}</button>}
       </div>
     </header>
   );
@@ -390,10 +393,10 @@ function EntityDashboard({ user, requests, onNew, onViewAll, onSelect }: { user:
         action={<button className="primary desktop-action" onClick={onNew}>＋ Créer une demande</button>}
       />
       <div className="metric-grid">
-        <Metric label="Demandes actives" value={String(active)} trend={`${missing} à compléter`} tone="orange" icon="↗" />
-        <Metric label="VFD recensés" value={String(totalUnits)} trend="Toutes puissances" tone="green" icon="∑" />
-        <Metric label="Puissance cumulée" value={`${formatNumber(totalPower, 1)} kW`} trend="Calcul exact" tone="blue" icon="ϟ" />
-        <Metric label="Demandes validées" value={String(requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length)} trend="Workflow avancé" tone="violet" icon="✓" />
+        <Metric label="Demandes actives" value={String(active)} trend={`${missing} à compléter`} tone="orange" icon="ACT" />
+        <Metric label="VFD recensés" value={String(totalUnits)} trend="Toutes puissances" tone="green" icon="VFD" />
+        <Metric label="Puissance cumulée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="kW" />
+        <Metric label="Demandes validées" value={String(requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length)} trend="Dossiers finalisés" tone="violet" icon="VAL" />
       </div>
       <div className="dashboard-grid">
         <section className="card span-2">
@@ -410,7 +413,7 @@ function EntityDashboard({ user, requests, onNew, onViewAll, onSelect }: { user:
         </section>
       </div>
       <section className="card workflow-card">
-        <div className="card-head"><div><h2>Parcours d’une demande</h2><p>Une visibilité claire, de la saisie jusqu’à la commande</p></div><span className="live-tag"><i /> Workflow actif</span></div>
+          <div className="card-head"><div><h2>Parcours d’une demande</h2><p>De la saisie technique jusqu’à la commande</p></div><span className="live-tag"><i /> 10 étapes</span></div>
         <div className="workflow">
           {[
             ["1", "Demande soumise", "Spécifications envoyées"],
@@ -469,15 +472,15 @@ function RequestsView({ requests, admin, onNew, onSelect }: { requests: VfdReque
 function RequestTable({ rows, onSelect, compact = false, admin = false }: { rows: VfdRequest[]; onSelect: (item: VfdRequest) => void; compact?: boolean; admin?: boolean }) {
   return (
     <div className="table-scroll">
-      <table className="request-table">
-        <thead><tr><th>Référence</th>{admin && <th>Entité</th>}<th>Équipement</th><th>Caractéristiques</th><th>Qté</th><th>Échéance</th><th>Statut</th><th /></tr></thead>
+      <table className={`request-table ${compact ? "compact" : ""} ${admin ? "admin" : "entity"}`}>
+        <thead><tr><th>Référence</th>{admin && <th>Entité</th>}<th>Équipement</th><th>Caractéristiques</th>{!compact && <th>Qté</th>}<th>Échéance</th><th>Statut</th><th /></tr></thead>
         <tbody>{rows.map((item) => (
           <tr key={item.id} onClick={() => onSelect(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item); } }} tabIndex={0}>
             <td><strong>{item.reference}</strong><small>{formatDate(item.createdAt)}</small></td>
             {admin && <td><strong>{item.entity.replace("OCP — ", "")}</strong><small>{item.workshop}</small></td>}
             <td><strong>{item.equipmentTag}</strong><small>{item.application}</small></td>
-            <td><strong>{formatNumber(item.motorPowerKw, 1)} kW</strong><small>{formatNumber(item.nominalVoltageV)} V · {item.protocol}</small></td>
-            <td><strong>{item.quantity}</strong></td>
+            <td><strong>{formatNumber(item.motorPowerKw, 1)} kW</strong><small>{formatNumber(item.nominalVoltageV)} V · {item.protocol}{compact ? ` · Qté ${item.quantity}` : ""}</small></td>
+            {!compact && <td><strong>{item.quantity}</strong></td>}
             <td><strong>{formatDate(item.desiredDate)}</strong><small className={`criticality ${item.criticality.toLowerCase()}`}>{item.criticality}</small></td>
             <td><StatusBadge status={item.status} /></td>
             <td><button type="button" className="row-action" onClick={(event) => { event.stopPropagation(); onSelect(item); }} aria-label={`Ouvrir ${item.reference}`}>→</button></td>

@@ -1,0 +1,11 @@
+import type { Metadata } from "next";
+import { VariatechApp } from "../components/variatech-app";
+
+export const metadata: Metadata = {
+  title: { absolute: "Portail entité — VARIA Drive" },
+  description: "Déclaration et suivi des besoins en variateurs de vitesse.",
+};
+
+export default function EntityPortalPage() {
+  return <VariatechApp requiredRole="entity" />;
+}
