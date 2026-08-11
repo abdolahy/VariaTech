@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import type { SheetData } from "write-excel-file/browser";
 import type { CatalogueItem, NewVfdRequest, RequestStatus, SessionUser, UserRole, VfdRequest } from "../../lib/types";
 import { REQUEST_STATUSES } from "../../lib/types";
 
@@ -63,20 +64,216 @@ async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
-function csvCell(value: string | number) {
-  return `"${String(value).replaceAll('"', '""')}"`;
+const exportColumns = [
+  ["Référence", (item: VfdRequest) => item.reference],
+  ["Entité", (item: VfdRequest) => item.entity],
+  ["Tag équipement", (item: VfdRequest) => item.equipmentTag],
+  ["Désignation", (item: VfdRequest) => item.equipmentName],
+  ["Application", (item: VfdRequest) => item.application],
+  ["Nature du besoin", (item: VfdRequest) => item.needType],
+  ["Puissance moteur (kW)", (item: VfdRequest) => item.motorPowerKw],
+  ["Tension nominale (V)", (item: VfdRequest) => item.nominalVoltageV],
+  ["Courant nominal (A)", (item: VfdRequest) => item.nominalCurrentA],
+  ["Quantité", (item: VfdRequest) => item.quantity],
+  ["Criticité", (item: VfdRequest) => item.criticality],
+  ["Date souhaitée", (item: VfdRequest) => item.desiredDate],
+  ["Statut", (item: VfdRequest) => item.status],
+] as const;
+
+async function exportRequestsExcel(requests: VfdRequest[], filename: string) {
+  const { default: writeXlsxFile } = await import("write-excel-file/browser");
+  const header = exportColumns.map(([label]) => ({
+    value: label,
+    fontWeight: "bold" as const,
+    textColor: "#FFFFFF",
+    backgroundColor: "#0F5749",
+    alignVertical: "center" as const,
+    wrap: true,
+    height: 34,
+  }));
+  const rows = requests.map((item, rowIndex) => exportColumns.map(([, value]) => ({
+    value: value(item),
+    backgroundColor: rowIndex % 2 ? "#F2F6F4" : "#FFFFFF",
+    borderColor: "#DCE5E1",
+    borderStyle: "thin" as const,
+    alignVertical: "center" as const,
+    wrap: true,
+  })));
+  const sheetData: SheetData = [header, ...rows];
+  const workbook = writeXlsxFile(sheetData, {
+    sheet: "Demandes VFD",
+    stickyRowsCount: 1,
+    showGridLines: false,
+    columns: exportColumns.map(([label]) => ({ width: Math.min(28, Math.max(14, label.length + 3)) })),
+  });
+  await workbook.toFile(filename);
 }
 
-function exportRequests(requests: VfdRequest[], filename: string) {
-  const header = ["Référence", "Entité", "Tag", "Application", "Puissance kW", "Tension V", "Quantité", "Date souhaitée", "Statut"];
-  const rows = requests.map((item) => [item.reference, item.entity, item.equipmentTag, item.application, item.motorPowerKw, item.nominalVoltageV, item.quantity, item.desiredDate, item.status]);
-  const csv = `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(";")).join("\n")}`;
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+async function exportRequestsPdf(requests: VfdRequest[], filename: string, title: string) {
+  const { jsPDF } = await import("jspdf");
+  const document = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = document.internal.pageSize.getWidth();
+  const pageHeight = document.internal.pageSize.getHeight();
+  const margins = { left: 12, right: 12, top: 14, bottom: 12 };
+  const widths = [30, 45, 32, 29, 25, 25, 18, 27, 30];
+  const headers = ["Référence", "Entité", "Équipement", "Application", "Puissance", "Tension", "Qté", "Échéance", "Statut"];
+  let page = 1;
+  let y = 0;
+
+  function drawDocumentHeader() {
+    document.setFillColor(15, 87, 73);
+    document.rect(0, 0, pageWidth, 11, "F");
+    document.setTextColor(255, 255, 255);
+    document.setFont("helvetica", "bold");
+    document.setFontSize(10);
+    document.text("VARIATECH  /  VARIA DRIVE", margins.left, 7.3);
+    document.setTextColor(24, 39, 35);
+    document.setFontSize(17);
+    document.text(title, margins.left, 22);
+    document.setFont("helvetica", "normal");
+    document.setTextColor(95, 111, 106);
+    document.setFontSize(8);
+    document.text(`Édité le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date())} · ${requests.length} demande(s)`, margins.left, 28);
+    document.text(`Page ${page}`, pageWidth - margins.right, 28, { align: "right" });
+    y = 34;
+  }
+
+  function drawTableHeader() {
+    document.setFillColor(229, 238, 234);
+    document.rect(margins.left, y, widths.reduce((sum, width) => sum + width, 0), 9, "F");
+    document.setTextColor(38, 68, 60);
+    document.setFont("helvetica", "bold");
+    document.setFontSize(7);
+    let x = margins.left;
+    headers.forEach((header, index) => {
+      document.text(header, x + 2, y + 5.7, { maxWidth: widths[index] - 4 });
+      x += widths[index];
+    });
+    y += 9;
+  }
+
+  drawDocumentHeader();
+  drawTableHeader();
+  requests.forEach((item, index) => {
+    if (y + 10 > pageHeight - margins.bottom) {
+      document.addPage();
+      page += 1;
+      drawDocumentHeader();
+      drawTableHeader();
+    }
+    if (index % 2) {
+      document.setFillColor(247, 249, 248);
+      document.rect(margins.left, y, widths.reduce((sum, width) => sum + width, 0), 10, "F");
+    }
+    const values = [item.reference, item.entity.replace("OCP — ", ""), item.equipmentTag, item.application, `${formatNumber(item.motorPowerKw, 1)} kW`, `${formatNumber(item.nominalVoltageV)} V`, String(item.quantity), formatDate(item.desiredDate), statusShort[item.status]];
+    document.setFont("helvetica", "normal");
+    document.setTextColor(38, 49, 46);
+    document.setFontSize(7);
+    let x = margins.left;
+    values.forEach((value, columnIndex) => {
+      const clipped = document.splitTextToSize(value, widths[columnIndex] - 4)[0] ?? "";
+      document.text(clipped, x + 2, y + 6.2);
+      x += widths[columnIndex];
+    });
+    document.setDrawColor(225, 232, 229);
+    document.line(margins.left, y + 10, pageWidth - margins.right, y + 10);
+    y += 10;
+  });
+  document.save(filename);
+}
+
+async function exportRequestPdf(item: VfdRequest) {
+  const { jsPDF } = await import("jspdf");
+  const document = new jsPDF({ unit: "mm", format: "a4" });
+  const sections: Array<[string, Array<[string, string]>]> = [
+    ["Identification", [["Référence", item.reference], ["Entité", item.entity], ["Atelier / unité", `${item.workshop} / ${item.unit}`], ["Équipement", `${item.equipmentTag} — ${item.equipmentName}`], ["Application", item.application], ["Nature du besoin", item.needType]]],
+    ["Moteur", [["Puissance", `${formatNumber(item.motorPowerKw, 2)} kW`], ["Tension / courant", `${item.nominalVoltageV} V / ${item.nominalCurrentA} A`], ["Fréquence / vitesse", `${item.frequencyHz} Hz / ${item.speedRpm} tr/min`], ["Type", item.motorType]]],
+    ["Variateur", [["Alimentation / sortie", `${item.supplyVoltageV} V / ${item.outputVoltageV} V`], ["Courant requis", `${item.requiredCurrentA} A`], ["Plage de fréquence", `${item.minOutputFrequencyHz}–${item.maxOutputFrequencyHz} Hz`], ["Commande", item.controlMode], ["Communication", item.protocol], ["Options", item.options.join(", ") || "Aucune"]]],
+    ["Installation et besoin", [["Installation", item.installation], ["Ambiance", `${item.ambientTemperatureC} °C / altitude ${item.altitudeM} m`], ["Protection", item.ipRating], ["Quantité", String(item.quantity)], ["Criticité", item.criticality], ["Date souhaitée", formatDate(item.desiredDate)], ["Statut", item.status]]],
+  ];
+  document.setFillColor(15, 87, 73);
+  document.rect(0, 0, 210, 15, "F");
+  document.setTextColor(255, 255, 255);
+  document.setFont("helvetica", "bold");
+  document.setFontSize(11);
+  document.text("VARIATECH  /  FICHE DE DEMANDE VFD", 15, 9.5);
+  document.setTextColor(21, 38, 33);
+  document.setFontSize(21);
+  document.text(item.reference, 15, 29);
+  document.setFont("helvetica", "normal");
+  document.setTextColor(95, 111, 106);
+  document.setFontSize(9);
+  document.text(`${item.equipmentTag} · ${item.equipmentName}`, 15, 35);
+  let y = 44;
+  sections.forEach(([title, values]) => {
+    if (y + values.length * 9 + 14 > 282) {
+      document.addPage();
+      y = 18;
+    }
+    document.setFillColor(234, 242, 239);
+    document.rect(15, y, 180, 8, "F");
+    document.setFont("helvetica", "bold");
+    document.setTextColor(15, 87, 73);
+    document.setFontSize(9);
+    document.text(title.toUpperCase(), 18, y + 5.3);
+    y += 11;
+    values.forEach(([label, value]) => {
+      document.setFont("helvetica", "normal");
+      document.setTextColor(101, 116, 111);
+      document.setFontSize(8);
+      document.text(label, 18, y);
+      document.setFont("helvetica", "bold");
+      document.setTextColor(32, 48, 43);
+      document.text(document.splitTextToSize(value, 115)[0] ?? "—", 72, y);
+      y += 8;
+    });
+    y += 3;
+  });
+  document.save(`${item.reference}-fiche-technique.pdf`);
+}
+
+async function exportProductPdf(item: CatalogueItem, admin: boolean) {
+  const { jsPDF } = await import("jspdf");
+  const document = new jsPDF({ unit: "mm", format: "a4" });
+  document.setFillColor(8, 48, 41);
+  document.rect(0, 0, 210, 42, "F");
+  document.setTextColor(255, 255, 255);
+  document.setFont("helvetica", "bold");
+  document.setFontSize(10);
+  document.text("VARIATECH  /  VARIA DRIVE", 16, 11);
+  document.setFontSize(24);
+  document.text(item.reference, 16, 27);
+  document.setFont("helvetica", "normal");
+  document.setFontSize(10);
+  document.text(item.name, 16, 35);
+  const values: Array<[string, string]> = [
+    ["Puissance nominale", `${item.powerKw} kW`], ["Tension", `${item.voltageV} V`], ["Courant", `${item.currentA} A`],
+    ["Surcharge", `${item.overloadPercent} %`], ["Indice de protection", item.ipRating], ["Statut", item.status],
+    ["Protocoles", item.protocols.join(", ")], ["Applications", item.applications.join(", ")], ["Options", item.options.join(", ")],
+  ];
+  if (admin) {
+    values.push(["Référence partenaire — interne", item.partnerReference ?? "À définir"], ["Modèle équivalent — interne", item.partnerModel ?? "À définir"], ["Délai fournisseur — interne", item.supplierLeadTime ?? "À confirmer"], ["Intégration — interne", item.integrationLevel ?? "À définir"]);
+  }
+  let y = 57;
+  values.forEach(([label, value], index) => {
+    if (index % 2 === 0) {
+      document.setFillColor(246, 248, 247);
+      document.rect(16, y - 5, 178, 11, "F");
+    }
+    document.setTextColor(96, 112, 107);
+    document.setFont("helvetica", "normal");
+    document.setFontSize(8.5);
+    document.text(label, 19, y + 1);
+    document.setTextColor(27, 45, 39);
+    document.setFont("helvetica", "bold");
+    document.text(document.splitTextToSize(value, 95)[0] ?? "—", 95, y + 1);
+    y += 11;
+  });
+  document.setFont("helvetica", "normal");
+  document.setTextColor(105, 118, 114);
+  document.setFontSize(8);
+  document.text("Document généré depuis le référentiel VARIA Drive.", 16, 287);
+  document.save(`${item.reference}-fiche-produit.pdf`);
 }
 
 function useModal(onClose: () => void) {
@@ -437,6 +634,37 @@ function Metric({ label, value, trend, tone, icon }: { label: string; value: str
   );
 }
 
+function ExportActions({ requests, baseName, title, primary = false }: { requests: VfdRequest[]; baseName: string; title: string; primary?: boolean }) {
+  const [busy, setBusy] = useState<"excel" | "pdf" | null>(null);
+  const [error, setError] = useState("");
+
+  async function run(format: "excel" | "pdf") {
+    if (busy) return;
+    setBusy(format);
+    setError("");
+    try {
+      if (format === "excel") await exportRequestsExcel(requests, `${baseName}.xlsx`);
+      else await exportRequestsPdf(requests, `${baseName}.pdf`, title);
+    } catch {
+      setError("Export impossible. Réessayez.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="export-actions">
+      <button type="button" className={primary ? "primary" : "outline-button"} disabled={Boolean(busy) || !requests.length} onClick={() => run("excel")}>
+        <span aria-hidden="true">XLS</span>{busy === "excel" ? "Préparation…" : "Exporter Excel"}
+      </button>
+      <button type="button" className="outline-button" disabled={Boolean(busy) || !requests.length} onClick={() => run("pdf")}>
+        <span aria-hidden="true">PDF</span>{busy === "pdf" ? "Préparation…" : "Exporter PDF"}
+      </button>
+      {error && <small className="export-error" role="alert">{error}</small>}
+    </div>
+  );
+}
+
 function RequestsView({ requests, admin, onNew, onSelect }: { requests: VfdRequest[]; admin: boolean; onNew: () => void; onSelect: (item: VfdRequest) => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("Tous les statuts");
@@ -454,7 +682,7 @@ function RequestsView({ requests, admin, onNew, onSelect }: { requests: VfdReque
         eyebrow={admin ? "QUALIFICATION TECHNIQUE" : "RECENSEMENT VFD"}
         title={admin ? "Demandes à analyser" : "Mes demandes"}
         description={admin ? "Vérifiez les spécifications et associez la solution VARIATECH adaptée." : "Consultez, filtrez et suivez l’avancement de chaque besoin transmis."}
-        action={!admin ? <button className="primary" onClick={onNew}>＋ Nouvelle demande</button> : <button className="outline-button" onClick={() => exportRequests(filtered, "demandes-vfd.csv")}>⇩ Exporter CSV</button>}
+        action={<div className="section-actions">{!admin && <button className="primary" onClick={onNew}>＋ Nouvelle demande</button>}<ExportActions requests={filtered} baseName={admin ? "qualification-vfd" : "mes-demandes-vfd"} title={admin ? "Demandes à qualifier" : "Mes demandes VFD"} /></div>}
       />
       <section className="card table-card">
         <div className="filters">
@@ -510,12 +738,12 @@ function AdminDashboard({ requests, onSelect, onViewAll }: { requests: VfdReques
   ] as const;
   return (
     <>
-      <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Consolidation Jorf Lasfar" description="Une lecture opérationnelle des besoins VFD déclarés par l’ensemble des entités." action={<button className="outline-button" onClick={() => exportRequests(requests, "rapport-vfd-jorf-lasfar.csv")}>⇩ Rapport CSV</button>} />
+      <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Consolidation Jorf Lasfar" description="Vue opérationnelle des besoins VFD déclarés par l’ensemble des entités." action={<ExportActions requests={requests} baseName="rapport-vfd-jorf-lasfar" title="Rapport VFD — Jorf Lasfar" />} />
       <div className="metric-grid admin-metrics">
-        <Metric label="VFD demandés" value={String(totalUnits)} trend={`${requests.length} demandes`} tone="green" icon="∑" />
-        <Metric label="Puissance installée" value={`${formatNumber(totalPower, 1)} kW`} trend="Somme puissance × quantité" tone="blue" icon="ϟ" />
-        <Metric label="Besoins prioritaires" value={String(urgent)} trend="Criticité haute ou critique" tone="orange" icon="!" />
-        <Metric label="Commandes obtenues" value={String(requests.filter((item) => item.status === "Commande confirmée").length)} trend="Pipeline commercial" tone="violet" icon="✓" />
+        <Metric label="VFD demandés" value={String(totalUnits)} trend={`${requests.length} demandes`} tone="green" icon="VFD" />
+        <Metric label="Puissance installée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="kW" />
+        <Metric label="Besoins prioritaires" value={String(urgent)} trend="Criticité haute ou critique" tone="orange" icon="URG" />
+        <Metric label="Commandes obtenues" value={String(requests.filter((item) => item.status === "Commande confirmée").length)} trend="Dossiers commandés" tone="violet" icon="CMD" />
       </div>
       <div className="dashboard-grid admin-grid">
         <section className="card span-2 pipeline-card">
@@ -578,7 +806,7 @@ function ConsolidationView({ requests }: { requests: VfdRequest[] }) {
   const maxEntity = Math.max(...byEntity.map(([, value]) => value), 1);
   return (
     <>
-      <SectionTitle eyebrow="ANALYSE DES VOLUMES" title="Consolidation des besoins" description="Regroupez les puissances exactes saisies pour orienter les priorités industrielles et fournisseurs." action={<button className="primary" onClick={() => exportRequests(requests, "consolidation-vfd.csv")}>⇩ Exporter CSV</button>} />
+      <SectionTitle eyebrow="ANALYSE DES VOLUMES" title="Consolidation des besoins" description="Regroupez les puissances exactes saisies pour orienter les priorités industrielles et fournisseurs." action={<ExportActions requests={requests} baseName="consolidation-vfd" title="Consolidation des besoins VFD" primary />} />
       <div className="consolidation-summary">
         <div><span>Puissances distinctes</span><strong>{new Set(requests.map((item) => item.motorPowerKw)).size}</strong><small>Aucun palier imposé</small></div>
         <div><span>Tensions recensées</span><strong>{new Set(requests.map((item) => item.nominalVoltageV)).size}</strong><small>Valeurs déclarées</small></div>
@@ -594,7 +822,7 @@ function ConsolidationView({ requests }: { requests: VfdRequest[] }) {
           {byEntity.map(([entity, value]) => <div className="entity-bar" key={entity}><div><span>{entity}</span><strong>{value}</strong></div><div><i style={{ width: `${(value / maxEntity) * 100}%` }} /></div></div>)}
         </section>
       </div>
-      <section className="insight-banner"><div className="insight-icon">◎</div><div><strong>Lecture industrielle</strong><p>La matrice met en évidence les tensions et puissances dominantes. Son export permet de préparer la qualification et la consultation fournisseur sans exposer les données partenaires aux entités.</p></div><button onClick={() => exportRequests(requests, "consultation-vfd.csv")}>Préparer l’export →</button></section>
+      <section className="insight-banner"><div className="insight-icon">VFD</div><div><strong>Synthèse exploitable</strong><p>La matrice met en évidence les tensions et puissances dominantes. Les exports Excel et PDF sont prêts pour la qualification et la consultation fournisseur.</p></div><span className="data-tag">Données partenaires exclues</span></section>
     </>
   );
 }
@@ -763,12 +991,23 @@ function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: Vfd
   useModal(onClose);
   const [tab, setTab] = useState<"technical" | "documents" | "history">("technical");
   const [updating, setUpdating] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   async function applyUpdate(status: RequestStatus, assignedProduct?: string) {
     if (updating) return;
     setUpdating(true);
     await onUpdate(item, status, assignedProduct);
     setUpdating(false);
+  }
+
+  async function downloadPdf() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportRequestPdf(item);
+    } finally {
+      setExporting(false);
+    }
   }
   return (
     <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="request-panel-title">
@@ -785,10 +1024,10 @@ function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: Vfd
             <DetailSection title="Installation"><Detail label="Configuration" value={item.installation} /><Detail label="Ambiance" value={`${item.ambientTemperatureC} °C · ${item.altitudeM} m`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Volume" value={`${item.quantity} VFD`} accent /></DetailSection>
             {admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Données partenaire industriel</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "À définir"} /><Detail label="Modèle équivalent" value={item.partnerModel ?? "À définir"} /><Detail label="Coût d’achat indicatif" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "À consulter"} /><Detail label="Délai fournisseur" value={item.supplierLeadTime ?? "À consulter"} /><Detail label="Niveau d’intégration" value={item.integrationLevel ?? "À définir"} /><Detail label="Pièces de rechange" value={item.spareAvailability ?? "À confirmer"} /></div></section>}
           </>}
-          {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.toLowerCase().endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Pièce sécurisée rattachée à la demande</small></div><b className="document-state">Reçu</b></div>)}</div>}
+          {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.toLowerCase().endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Pièce sécurisée rattachée à la demande</small></div><a className="document-download" href={`/api/uploads?reference=${encodeURIComponent(item.reference)}&filename=${encodeURIComponent(file)}`} download>Télécharger</a></div>)}</div>}
           {tab === "history" && <div className="history-list">{[["Demande mise à jour", item.updatedAt], ["Spécifications transmises", item.createdAt], ["Demande créée", item.createdAt]].map(([label, date], index) => <div key={`${label}-${index}`}><i /><span><strong>{label}</strong><small>{formatDate(date)}</small></span></div>)}</div>}
         </div>
-        <footer>{admin ? <><button className="outline-button" disabled={updating} onClick={() => applyUpdate("Complément requis")}>Demander un complément</button><button className="primary" disabled={updating} onClick={() => applyUpdate("Validée")}>{updating ? "Mise à jour…" : "Valider les spécifications"}</button></> : <><button className="outline-button" onClick={() => window.print()}>Imprimer la fiche</button><a className="primary button-link" href={`mailto:support@variatech.ma?subject=${encodeURIComponent(`Demande ${item.reference}`)}`}>Contacter VARIATECH</a></>}</footer>
+        <footer><button type="button" className="outline-button" disabled={exporting} onClick={downloadPdf}><span className="button-code">PDF</span>{exporting ? "Préparation…" : "Télécharger la fiche"}</button>{admin ? <><button className="outline-button" disabled={updating} onClick={() => applyUpdate("Complément requis")}>Demander un complément</button><button className="primary" disabled={updating} onClick={() => applyUpdate("Validée")}>{updating ? "Mise à jour…" : "Valider les spécifications"}</button></> : <a className="primary button-link" href={`mailto:support@variatech.ma?subject=${encodeURIComponent(`Demande ${item.reference}`)}`}>Contacter VARIATECH</a>}</footer>
       </aside>
     </div>
   );
@@ -804,5 +1043,31 @@ function Detail({ label, value, accent = false, wide = false }: { label: string;
 
 function ProductPanel({ item, admin, onClose, onCreate }: { item: CatalogueItem; admin: boolean; onClose: () => void; onCreate?: () => void }) {
   useModal(onClose);
-  return <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="product-panel-title"><aside className="detail-panel product-panel"><header><div><span className="eyebrow">FICHE PRODUIT</span><h2 id="product-panel-title">{item.reference}</h2><p>{item.name}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header><div className="product-panel-hero"><div className="drive-unit large"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><div><StatusProduct status={item.status} /><h3>{item.powerKw} kW · {item.currentA} A</h3><p>Solution industrielle configurée pour les applications {item.applications.join(", ").toLowerCase()}.</p></div></div><div className="detail-content"><DetailSection title="Caractéristiques nominales"><Detail label="Puissance" value={`${item.powerKw} kW`} accent /><Detail label="Tension" value={`${item.voltageV} V`} /><Detail label="Courant" value={`${item.currentA} A`} /><Detail label="Surcharge" value={`${item.overloadPercent}%`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Protocoles" value={item.protocols.join(" · ")} /></DetailSection><DetailSection title="Options disponibles">{item.options.map((option) => <span className="option-line" key={option}>✓ {option}</span>)}</DetailSection><div className="documentation-note"><span>DOC</span><div><strong>Documentation technique</strong><small>Fiche technique, manuel utilisateur et guide d’installation disponibles auprès de VARIATECH.</small></div></div>{admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}</div><footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Modification réservée au référentiel maître</span> : <button className="primary" onClick={onCreate}>Créer un besoin associé</button>}</footer></aside></div>;
+  const [exporting, setExporting] = useState(false);
+
+  async function downloadDatasheet() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportProductPdf(item, admin);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="product-panel-title">
+      <aside className="detail-panel product-panel">
+        <header><div><span className="eyebrow">FICHE PRODUIT</span><h2 id="product-panel-title">{item.reference}</h2><p>{item.name}</p></div><button className="close-button" onClick={onClose} aria-label="Fermer">×</button></header>
+        <div className="product-panel-hero"><div className="drive-unit large"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><div><StatusProduct status={item.status} /><h3>{item.powerKw} kW · {item.currentA} A</h3><p>Configuration destinée aux applications {item.applications.join(", ").toLowerCase()}.</p></div></div>
+        <div className="detail-content">
+          <DetailSection title="Caractéristiques nominales"><Detail label="Puissance" value={`${item.powerKw} kW`} accent /><Detail label="Tension" value={`${item.voltageV} V`} /><Detail label="Courant" value={`${item.currentA} A`} /><Detail label="Surcharge" value={`${item.overloadPercent}%`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Protocoles" value={item.protocols.join(" · ")} /></DetailSection>
+          <DetailSection title="Options disponibles">{item.options.map((option) => <span className="option-line" key={option}>✓ {option}</span>)}</DetailSection>
+          <div className="documentation-note"><span>PDF</span><div><strong>Fiche produit VARIATECH</strong><small>Caractéristiques nominales, protocoles, applications et options.</small></div><button type="button" className="outline-button" disabled={exporting} onClick={downloadDatasheet}>{exporting ? "Préparation…" : "Télécharger"}</button></div>
+          {admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}
+        </div>
+        <footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Données internes VARIATECH</span> : <button className="primary" onClick={onCreate}>Créer un besoin associé</button>}</footer>
+      </aside>
+    </div>
+  );
 }

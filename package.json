@@ -19,8 +19,10 @@
   },
   "dependencies": {
     "jose": "^6.2.8",
+    "jspdf": "^4.2.1",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "write-excel-file": "^4.1.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.51.2",

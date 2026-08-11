@@ -20,6 +20,51 @@ function extensionOf(filename: string): Extension | null {
   return extension in formats ? extension as Extension : null;
 }
 
+export async function GET(request: Request) {
+  const requestId = crypto.randomUUID();
+  try {
+    const user = await authenticate(request);
+    const url = new URL(request.url);
+    const reference = url.searchParams.get("reference")?.trim() ?? "";
+    const filename = url.searchParams.get("filename")?.trim() ?? "";
+    if (!/^VFD-\d{4}-\d{4,}$/.test(reference) || !filename || filename.length > 180) {
+      throw new ApiError(400, "INVALID_DOCUMENT_REFERENCE", "La référence du document est invalide.");
+    }
+
+    await ensureDatabase(env.DB);
+    const statement = user.role === "admin"
+      ? env.DB.prepare(`SELECT d.id, d.object_key, d.filename, d.content_type
+          FROM documents d
+          WHERE d.request_reference = ? AND d.filename = ?`).bind(reference, filename)
+      : env.DB.prepare(`SELECT d.id, d.object_key, d.filename, d.content_type
+          FROM documents d
+          JOIN vfd_requests r ON r.reference = d.request_reference
+          WHERE d.request_reference = ? AND d.filename = ?
+            AND (lower(r.requester_email) = ? OR r.entity = ?)`)
+        .bind(reference, filename, user.email.toLowerCase(), user.entity);
+    const document = await statement.first<{ id: number; object_key: string; filename: string; content_type: string }>();
+    if (!document) throw new ApiError(404, "DOCUMENT_NOT_FOUND", "Ce document est introuvable ou non autorisé.");
+
+    const stored = await env.FILES.get(document.object_key);
+    if (!stored) throw new ApiError(404, "DOCUMENT_CONTENT_NOT_FOUND", "Le contenu de ce document est indisponible.");
+    await recordAudit(env.DB, user, "document.downloaded", "document", String(document.id), clientAddress(request), { reference });
+
+    return new Response(stored.body, {
+      status: 200,
+      headers: {
+        "content-type": document.content_type,
+        "content-length": String(stored.size),
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(document.filename)}`,
+        "cache-control": "private, no-store, max-age=0",
+        "x-content-type-options": "nosniff",
+        "x-request-id": requestId,
+      },
+    });
+  } catch (error) {
+    return apiFailure(error, requestId);
+  }
+}
+
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
   let storedKey: string | null = null;

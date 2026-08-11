@@ -153,7 +153,25 @@ export async function listRequests(db: D1Database, user: SessionUser): Promise<V
     : db.prepare("SELECT * FROM vfd_requests WHERE lower(requester_email) = ? OR entity = ? ORDER BY created_at DESC, id DESC")
       .bind(user.email.toLowerCase(), user.entity);
   const { results } = await statement.all();
-  return results.map((row) => rowToRequest(row));
+  const documentStatement = user.role === "admin"
+    ? db.prepare(`SELECT request_reference, filename FROM documents
+        WHERE request_reference IS NOT NULL ORDER BY id ASC`)
+    : db.prepare(`SELECT d.request_reference, d.filename FROM documents d
+        JOIN vfd_requests r ON r.reference = d.request_reference
+        WHERE d.request_reference IS NOT NULL
+          AND (lower(r.requester_email) = ? OR r.entity = ?)
+        ORDER BY d.id ASC`).bind(user.email.toLowerCase(), user.entity);
+  const { results: documentRows } = await documentStatement.all<{ request_reference: string; filename: string }>();
+  const attachments = new Map<string, string[]>();
+  documentRows.forEach((row) => {
+    const current = attachments.get(row.request_reference) ?? [];
+    current.push(row.filename);
+    attachments.set(row.request_reference, current);
+  });
+  return results.map((row) => {
+    const request = rowToRequest(row);
+    return { ...request, attachments: attachments.get(request.reference) ?? [] };
+  });
 }
 
 async function nextReference(db: D1Database) {
