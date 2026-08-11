@@ -753,7 +753,7 @@ function NumberField({ label, unit, value, min = 0, onChange }: { label: string;
 }
 
 function CheckboxGroup({ title, values, selected, onToggle }: { title: string; values: string[]; selected: string[]; onToggle: (value: string) => void }) {
-  return <div className="checkbox-group"><span>{title}</span><div>{values.map((value) => <label key={value}><input type="checkbox" checked={selected.includes(value)} onChange={() => onToggle(value)} /><i>✓</i>{value}</label>)}</div></div>;
+  return <div className="checkbox-group"><span>{title}</span><div>{values.map((value) => <label key={value}><input type="checkbox" checked={selected.includes(value)} onChange={() => onToggle(value)} /><i aria-hidden="true">✓</i>{value}</label>)}</div></div>;
 }
 
 function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: { item: VfdRequest; admin: boolean; catalogue: CatalogueItem[]; onClose: () => void; onUpdate: (item: VfdRequest, status: RequestStatus, assignedProduct?: string) => Promise<boolean> }) {
