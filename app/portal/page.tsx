@@ -7,5 +7,9 @@ export const metadata: Metadata = {
 };
 
 export default function EntityPortalPage() {
-  return <VariatechApp requiredRole="entity" />;
+  return (
+    <div className="entity-portal-scope">
+      <VariatechApp requiredRole="entity" />
+    </div>
+  );
 }
