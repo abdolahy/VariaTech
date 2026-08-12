@@ -5,7 +5,6 @@ import { useState, type FormEvent } from "react";
 
 export function SignInScreen() {
   const [email, setEmail] = useState("");
-  const [space, setSpace] = useState<"entity" | "admin">("entity");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -20,10 +19,10 @@ export function SignInScreen() {
           method: "POST",
           credentials: "same-origin",
           headers: { "content-type": "application/json", "x-varia-request": "1" },
-          body: JSON.stringify({ role: space }),
+          body: JSON.stringify({ role: "entity" }),
         });
         if (!response.ok) throw new Error();
-        window.location.assign(space === "admin" ? "/admin" : "/portal");
+        window.location.assign("/portal");
         return;
       } catch {
         setError("Le mode de développement n’est pas configuré. Activez DEV_AUTH_BYPASS pour tester localement.");
@@ -32,57 +31,26 @@ export function SignInScreen() {
       }
     }
 
-    window.location.assign(space === "admin" ? "/admin" : "/portal");
+    window.location.assign("/portal");
   }
 
   return (
-    <main className="auth-page industrial-auth">
-      <section className="auth-brand-panel">
-        <Link href="/" className="auth-wordmark"><span>VARIA</span> DRIVE</Link>
-        <div className="auth-brand-copy">
-          <span className="auth-overline">VARIATECH SOLUTIONS · JORF LASFAR</span>
-          <h1>Recensement et qualification des besoins VFD.</h1>
-          <p>Plateforme interne de collecte, qualification et consolidation des besoins en variateurs de vitesse.</p>
-        </div>
-        <small>Accès réservé aux comptes créés et autorisés par VARIATECH.</small>
-      </section>
+    <main className="entity-auth-page">
+      <Link href="/" className="entity-auth-brand"><strong>VARIA</strong><span>DRIVE</span></Link>
+      <section className="entity-auth-card">
+        <header>
+          <span>PORTAIL ENTITÉ</span>
+          <h1>Se connecter</h1>
+          <p>Accédez à vos demandes VFD, vos brouillons et leur suivi de qualification.</p>
+        </header>
 
-      <section className="auth-form-panel">
-        <div className="auth-form-wrap">
-          <div className="auth-heading">
-            <span>CONNEXION</span>
-            <h2>Accéder à votre espace</h2>
-            <p>Connectez-vous avec le compte professionnel qui vous a été attribué par l’administrateur VARIATECH.</p>
-          </div>
+        <form onSubmit={submit} className="entity-auth-form">
+          <label htmlFor="signin-email"><span>Adresse professionnelle</span><input id="signin-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="prenom.nom@ocp.ma" autoComplete="email" /></label>
+          {error && <p className="entity-auth-error" role="alert">{error}</p>}
+          <button className="entity-auth-primary" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
+        </form>
 
-          <form onSubmit={submit} className="auth-form">
-            <label htmlFor="signin-email">
-              <span>Adresse professionnelle</span>
-              <input id="signin-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="prenom.nom@ocp.ma" autoComplete="email" />
-            </label>
-
-            <fieldset>
-              <legend>Espace</legend>
-              <div className="auth-role-choice">
-                <div className={space === "entity" ? "selected" : ""}>
-                  <input id="space-entity" type="radio" name="space" value="entity" checked={space === "entity"} onChange={() => setSpace("entity")} />
-                  <label htmlFor="space-entity"><strong>Entité OCP</strong><small>Déclaration et suivi des besoins</small></label>
-                </div>
-                <div className={space === "admin" ? "selected" : ""}>
-                  <input id="space-admin" type="radio" name="space" value="admin" checked={space === "admin"} onChange={() => setSpace("admin")} />
-                  <label htmlFor="space-admin"><strong>VARIATECH</strong><small>Qualification et consolidation</small></label>
-                </div>
-              </div>
-            </fieldset>
-
-            {error && <p className="auth-error" role="alert">{error}</p>}
-            <button className="auth-submit" disabled={busy}>{busy ? "Ouverture…" : "Continuer"}</button>
-          </form>
-
-          <div className="auth-footer-note">
-            <span>Pas encore de compte ? Contactez votre administrateur VARIATECH pour la création de l’accès.</span>
-          </div>
-        </div>
+        <p className="entity-auth-switch">Nouveau sur VARIA Drive ? <Link href="/signup">Créer un compte</Link></p>
       </section>
     </main>
   );
