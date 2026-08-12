@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { LoginScreen } from "./components/login-screen";
+import { LandingPage } from "./components/landing-page";
 
 export const metadata: Metadata = {
-  title: { absolute: "Connexion — VARIA Drive" },
-  description:
-    "Accès sécurisé aux espaces de recensement et de qualification VARIA Drive.",
+  title: { absolute: "VARIA Drive — Recensement VFD" },
+  description: "Plateforme VARIATECH de recensement, qualification et consolidation des besoins VFD.",
 };
 
 export default function Home() {
-  return <LoginScreen />;
+  return <LandingPage />;
 }
