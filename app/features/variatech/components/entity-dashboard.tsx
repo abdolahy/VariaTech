@@ -21,44 +21,34 @@ export function EntityDashboard({ user, requests, onViewAll, onSelect }: {
     <>
       <SectionTitle
         eyebrow="PORTAIL ENTITÉ"
-        title={`Bonjour ${user.name.split(/\s+/)[0]},`}
-        description="Suivez vos besoins VFD et transmettez des spécifications complètes à VARIATECH."
+        title={`Bonjour ${user.name.split(/\s+/)[0]}`}
+        description="Déclarez vos besoins VFD, complétez les données techniques et suivez leur qualification par VARIATECH."
       />
-      <div className="metric-grid">
-        <Metric label="Demandes actives" value={String(active)} trend={`${missing} à compléter`} tone="orange" icon="ACT" />
-        <Metric label="VFD recensés" value={String(totalUnits)} trend="Toutes puissances" tone="green" icon="VFD" />
-        <Metric label="Puissance cumulée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="kW" />
-        <Metric label="Demandes validées" value={String(validated)} trend="Dossiers finalisés" tone="violet" icon="VAL" />
+
+      <div className="metric-grid industrial-metrics">
+        <Metric label="Demandes actives" value={String(active)} trend={`${missing} à compléter`} tone="orange" icon="01" />
+        <Metric label="VFD recensés" value={String(totalUnits)} trend="Unités déclarées" tone="green" icon="02" />
+        <Metric label="Puissance cumulée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="03" />
+        <Metric label="Demandes validées" value={String(validated)} trend="Dossiers finalisés" tone="violet" icon="04" />
       </div>
-      <div className="dashboard-grid">
-        <section className="card span-2">
-          <div className="card-head">
-            <div><h2>Demandes récentes</h2><p>Derniers besoins transmis par votre entité</p></div>
-            <button className="link-button" onClick={onViewAll}>Voir toutes →</button>
+
+      <section className="card industrial-table-card">
+        <div className="card-head">
+          <div>
+            <span className="section-index">DERNIÈRES DEMANDES</span>
+            <h2>Activité récente</h2>
+            <p>Les dernières demandes enregistrées pour votre entité.</p>
           </div>
-          <RequestTable rows={requests.slice(0, 4)} onSelect={onSelect} compact />
-        </section>
-        <section className="card action-card">
-          <span className="action-kicker">NOUVEAU BESOIN</span>
-          <div className="vfd-illustration" aria-hidden="true"><div className="vfd-screen">50.0</div><i /><i /><i /></div>
-          <h2>Préparez votre demande VFD</h2>
-          <p>Rassemblez la plaque moteur, les caractéristiques du réseau et les conditions d’installation avant de lancer le recensement.</p>
-          <small><b>01</b> Identification <b>02</b> Technique <b>03</b> Validation</small>
-        </section>
-      </div>
-      <section className="card workflow-card">
-        <div className="card-head"><div><h2>Parcours d’une demande</h2><p>De la saisie technique jusqu’à la commande</p></div><span className="live-tag"><i /> 10 étapes</span></div>
-        <div className="workflow">
-          {[
-            ["1", "Demande soumise", "Spécifications envoyées"],
-            ["2", "Vérification", "Contrôle de complétude"],
-            ["3", "Qualification", "Analyse VARIATECH"],
-            ["4", "Solution proposée", "Référence adaptée"],
-            ["5", "Validation & offre", "Prête à commander"],
-          ].map(([n, label, text], index) => (
-            <div className={index < 3 ? "done" : ""} key={n}><span>{index < 2 ? "✓" : n}</span><strong>{label}</strong><small>{text}</small></div>
-          ))}
+          <button className="link-button" onClick={onViewAll}>Toutes les demandes</button>
         </div>
+        <RequestTable rows={requests.slice(0, 6)} onSelect={onSelect} compact />
+      </section>
+
+      <section className="process-strip" aria-label="Cycle de traitement d’une demande">
+        <div><span>01</span><strong>Saisie</strong><small>Besoin et données moteur</small></div>
+        <div><span>02</span><strong>Vérification</strong><small>Contrôle de complétude</small></div>
+        <div><span>03</span><strong>Qualification</strong><small>Analyse VARIATECH</small></div>
+        <div><span>04</span><strong>Validation</strong><small>Solution et offre</small></div>
       </section>
     </>
   );
