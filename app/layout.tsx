@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
 import "./frontend-cleanup.css";
+import "./industrial-redesign.css";
+import "./industrial-shell.css";
 
 const sans = Geist({
   variable: "--font-sans",
@@ -39,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#0b2825",
+  themeColor: "#102b27",
   colorScheme: "light",
 };
 
