@@ -1,0 +1,20 @@
+/* Frontend cleanup layer.
+ * Keep the entity experience focused on a single primary CTA.
+ * The canonical request-creation action lives in the sidebar.
+ */
+
+/* Duplicate request CTAs were useful during the prototype phase, but they
+   compete for attention on desktop. Keep one clear entry point. */
+.entity-portal-scope .top-new,
+.entity-portal-scope .desktop-action,
+.entity-portal-scope .action-card .secondary {
+  display: none !important;
+}
+
+@media (max-width: 900px) {
+  /* The desktop sidebar is not the primary navigation on small screens,
+     so expose one compact CTA in the header instead. */
+  .entity-portal-scope .top-new {
+    display: inline-flex !important;
+  }
+}
