@@ -41,16 +41,15 @@ export function Sidebar({ portal, view, user, onView, onNew }: {
   onView: (view: View) => void;
   onNew: () => void;
 }) {
+  // Catalogue and consolidation remain implemented but are intentionally hidden
+  // from navigation for the current project-review stage.
   const entityNav: { key: EntityView; index: string; label: string }[] = [
     { key: "dashboard", index: "01", label: "Vue d’ensemble" },
     { key: "requests", index: "02", label: "Mes demandes" },
-    { key: "catalogue", index: "03", label: "Catalogue VFD" },
   ];
   const adminNav: { key: AdminView; index: string; label: string }[] = [
     { key: "pilotage", index: "01", label: "Pilotage" },
     { key: "qualification", index: "02", label: "Qualification" },
-    { key: "consolidation", index: "03", label: "Consolidation" },
-    { key: "catalogue", index: "04", label: "Référentiel" },
   ];
   const nav = portal === "entity" ? entityNav : adminNav;
 
@@ -100,13 +99,10 @@ export function MobileNav({ portal, view, onView }: { portal: Portal; view: View
     ? [
       { key: "dashboard", index: "01", label: "Accueil" },
       { key: "requests", index: "02", label: "Demandes" },
-      { key: "catalogue", index: "03", label: "Catalogue" },
     ]
     : [
       { key: "pilotage", index: "01", label: "Pilotage" },
       { key: "qualification", index: "02", label: "Demandes" },
-      { key: "consolidation", index: "03", label: "Volumes" },
-      { key: "catalogue", index: "04", label: "Catalogue" },
     ];
   return (
     <nav className={`mobile-nav ${portal}`} aria-label="Navigation mobile">
