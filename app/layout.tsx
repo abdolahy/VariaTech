@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import "./frontend-cleanup.css";
 import "./industrial-redesign.css";
+import "./industrial-shell.css";
 
 const sans = Geist({
   variable: "--font-sans",
