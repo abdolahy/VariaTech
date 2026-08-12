@@ -5,16 +5,10 @@ import "./globals.css";
 import "./frontend-cleanup.css";
 import "./industrial-redesign.css";
 import "./industrial-shell.css";
+import "./landing-auth.css";
 
-const sans = Geist({
-  variable: "--font-sans",
-  subsets: ["latin"],
-});
-
-const mono = Geist_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-});
+const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
+const mono = Geist_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
@@ -28,27 +22,13 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     applicationName: "VARIA Drive",
-    openGraph: {
-      title,
-      description,
-      type: "website",
-      locale: "fr_FR",
-      siteName: "VARIA Drive",
-      images: [{ url: new URL("/og.png", base).toString(), width: 1200, height: 630, alt: "VARIA Drive — Recensement et qualification des besoins VFD" }],
-    },
+    openGraph: { title, description, type: "website", locale: "fr_FR", siteName: "VARIA Drive", images: [{ url: new URL("/og.png", base).toString(), width: 1200, height: 630, alt: "VARIA Drive — Recensement et qualification des besoins VFD" }] },
     twitter: { card: "summary_large_image", title, description, images: [new URL("/og.png", base).toString()] },
   };
 }
 
-export const viewport: Viewport = {
-  themeColor: "#102b27",
-  colorScheme: "light",
-};
+export const viewport: Viewport = { themeColor: "#102b27", colorScheme: "light" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return (
-    <html lang="fr">
-      <body className={`${sans.variable} ${mono.variable}`}>{children}</body>
-    </html>
-  );
+  return <html lang="fr"><body className={`${sans.variable} ${mono.variable}`}>{children}</body></html>;
 }
