@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { VariatechApp } from "../components/variatech-app";
+import { VariatechApp } from "../features/variatech/variatech-app";
 
 export const metadata: Metadata = {
   title: { absolute: "Portail entité — VARIA Drive" },
@@ -7,5 +7,9 @@ export const metadata: Metadata = {
 };
 
 export default function EntityPortalPage() {
-  return <VariatechApp requiredRole="entity" />;
+  return (
+    <div className="entity-portal-scope">
+      <VariatechApp requiredRole="entity" />
+    </div>
+  );
 }
