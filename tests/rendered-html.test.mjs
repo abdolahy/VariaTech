@@ -17,7 +17,7 @@ async function render() {
   );
 }
 
-test("renders the secure sign-in entry point", async () => {
+test("renders the VARIA Drive landing page", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
@@ -26,11 +26,12 @@ test("renders the secure sign-in entry point", async () => {
   assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
   assert.match(response.headers.get("cache-control") ?? "", /no-store/);
   const html = await response.text();
-  assert.match(html, /<title>Connexion — VARIA Drive(?: · VARIA Drive)?<\/title>/i);
-  assert.match(html, /VARIA/);
-  assert.match(html, /Choisissez votre espace/);
-  assert.match(html, /href="\/portal"/);
-  assert.match(html, /href="\/admin"/);
+  assert.match(html, /<title>VARIA Drive — Recensement VFD(?: · VARIA Drive)?<\/title>/i);
+  assert.match(html, /Les besoins VFD terrain/);
+  assert.match(html, /href="\/login"/);
+  assert.match(html, /href="\/signup"/);
+  assert.doesNotMatch(html, /Choisissez votre espace/);
+  assert.doesNotMatch(html, /href="\/admin"/);
   assert.doesNotMatch(html, /Référence partenaire/);
   assert.doesNotMatch(html, /Coût d’achat/);
 });
