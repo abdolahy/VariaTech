@@ -14,7 +14,6 @@ export function SignInScreen() {
     setBusy(true);
     setError("");
 
-    // Local development keeps the existing safe dev-session mechanism.
     if (["localhost", "127.0.0.1"].includes(window.location.hostname)) {
       try {
         const response = await fetch("/api/session", {
@@ -33,7 +32,6 @@ export function SignInScreen() {
       }
     }
 
-    // In the secured environment, identity is provided by the enterprise access layer.
     window.location.assign(space === "admin" ? "/admin" : "/portal");
   }
 
@@ -58,20 +56,20 @@ export function SignInScreen() {
           </div>
 
           <form onSubmit={submit} className="auth-form">
-            <label>
+            <label htmlFor="signin-email">
               <span>Adresse professionnelle</span>
-              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="prenom.nom@ocp.ma" autoComplete="email" />
+              <input id="signin-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="prenom.nom@ocp.ma" autoComplete="email" />
             </label>
 
             <fieldset>
               <legend>Espace</legend>
               <div className="auth-role-choice">
-                <label className={space === "entity" ? "selected" : ""}>
-                  <input type="radio" name="space" value="entity" checked={space === "entity"} onChange={() => setSpace("entity")} />
+                <label htmlFor="space-entity" className={space === "entity" ? "selected" : ""}>
+                  <input id="space-entity" type="radio" name="space" value="entity" checked={space === "entity"} onChange={() => setSpace("entity")} />
                   <span><strong>Entité OCP</strong><small>Déclaration et suivi des besoins</small></span>
                 </label>
-                <label className={space === "admin" ? "selected" : ""}>
-                  <input type="radio" name="space" value="admin" checked={space === "admin"} onChange={() => setSpace("admin")} />
+                <label htmlFor="space-admin" className={space === "admin" ? "selected" : ""}>
+                  <input id="space-admin" type="radio" name="space" value="admin" checked={space === "admin"} onChange={() => setSpace("admin")} />
                   <span><strong>VARIATECH</strong><small>Qualification et consolidation</small></span>
                 </label>
               </div>
