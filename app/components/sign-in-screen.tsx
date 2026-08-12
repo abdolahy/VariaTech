@@ -64,14 +64,14 @@ export function SignInScreen() {
             <fieldset>
               <legend>Espace</legend>
               <div className="auth-role-choice">
-                <label htmlFor="space-entity" className={space === "entity" ? "selected" : ""}>
+                <div className={space === "entity" ? "selected" : ""}>
                   <input id="space-entity" type="radio" name="space" value="entity" checked={space === "entity"} onChange={() => setSpace("entity")} />
-                  <span><strong>Entité OCP</strong><small>Déclaration et suivi des besoins</small></span>
-                </label>
-                <label htmlFor="space-admin" className={space === "admin" ? "selected" : ""}>
+                  <label htmlFor="space-entity"><strong>Entité OCP</strong><small>Déclaration et suivi des besoins</small></label>
+                </div>
+                <div className={space === "admin" ? "selected" : ""}>
                   <input id="space-admin" type="radio" name="space" value="admin" checked={space === "admin"} onChange={() => setSpace("admin")} />
-                  <span><strong>VARIATECH</strong><small>Qualification et consolidation</small></span>
-                </label>
+                  <label htmlFor="space-admin"><strong>VARIATECH</strong><small>Qualification et consolidation</small></label>
+                </div>
               </div>
             </fieldset>
 
