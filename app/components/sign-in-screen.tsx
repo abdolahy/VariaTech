@@ -42,17 +42,17 @@ export function SignInScreen() {
         <div className="auth-brand-copy">
           <span className="auth-overline">VARIATECH SOLUTIONS · JORF LASFAR</span>
           <h1>Recensement et qualification des besoins VFD.</h1>
-          <p>Une plateforme interne pour structurer les besoins terrain, consolider les volumes et préparer leur qualification technique.</p>
+          <p>Plateforme interne de collecte, qualification et consolidation des besoins en variateurs de vitesse.</p>
         </div>
-        <small>Accès réservé aux utilisateurs autorisés.</small>
+        <small>Accès réservé aux comptes créés et autorisés par VARIATECH.</small>
       </section>
 
       <section className="auth-form-panel">
         <div className="auth-form-wrap">
           <div className="auth-heading">
             <span>CONNEXION</span>
-            <h2>Accéder à la plateforme</h2>
-            <p>Utilisez votre adresse professionnelle. L’accès final reste soumis aux droits attribués par VARIATECH.</p>
+            <h2>Accéder à votre espace</h2>
+            <p>Connectez-vous avec le compte professionnel qui vous a été attribué par l’administrateur VARIATECH.</p>
           </div>
 
           <form onSubmit={submit} className="auth-form">
@@ -80,8 +80,7 @@ export function SignInScreen() {
           </form>
 
           <div className="auth-footer-note">
-            <span>Vous n’avez pas encore d’accès ?</span>
-            <Link href="/signup">Demander un compte</Link>
+            <span>Pas encore de compte ? Contactez votre administrateur VARIATECH pour la création de l’accès.</span>
           </div>
         </div>
       </section>
