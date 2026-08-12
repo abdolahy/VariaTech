@@ -40,7 +40,7 @@ export function ProductPanel({ item, admin, onClose, onCreate }: {
           <div className="documentation-note"><span>PDF</span><div><strong>Fiche produit VARIATECH</strong><small>Caractéristiques nominales, protocoles, applications et options.</small></div><button type="button" className="outline-button" disabled={exporting} onClick={downloadDatasheet}>{exporting ? "Préparation…" : "Télécharger"}</button></div>
           {admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Équivalence partenaire</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "—"} /><Detail label="Modèle" value={item.partnerModel ?? "—"} /><Detail label="Coût achat" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "—"} /><Detail label="Délai" value={item.supplierLeadTime ?? "—"} /><Detail label="Garantie" value={item.warranty ?? "—"} /><Detail label="Intégration" value={item.integrationLevel ?? "—"} /></div></section>}
         </div>
-        <footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Données internes VARIATECH</span> : <button className="primary" onClick={onCreate}>Créer un besoin associé</button>}</footer>
+        <footer><button className="outline-button" onClick={onClose}>Fermer</button>{admin ? <span className="read-only-note">Données internes VARIATECH</span> : onCreate ? <button className="primary" onClick={onCreate}>Créer un besoin associé</button> : null}</footer>
       </aside>
     </div>
   );
