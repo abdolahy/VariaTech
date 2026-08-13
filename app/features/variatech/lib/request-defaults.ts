@@ -52,3 +52,70 @@ export const blankRequest: NewVfdRequest = {
   options: [],
   documentIds: [],
 };
+
+function futureDate(months: number) {
+  const date = new Date();
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return date.toISOString().slice(0, 10);
+}
+
+export function createDemoRequestDefaults(): NewVfdRequest {
+  return {
+    ...blankRequest,
+    workshop: "Atelier Pompage",
+    unit: "Station P-4102",
+    requesterRole: "Responsable maintenance électrique",
+    phone: "+212 6 12 34 56 78",
+    equipmentTag: "P-4102-A",
+    equipmentName: "Pompe eau de mer P-4102-A",
+    application: "Pompe",
+    needType: "Remplacement d’un VFD existant",
+    motorPowerKw: 37,
+    nominalVoltageV: 690,
+    nominalCurrentA: 39.5,
+    frequencyHz: 50,
+    speedRpm: 1480,
+    motorType: "Asynchrone",
+    motorCount: 1,
+    supplyVoltageV: 690,
+    outputVoltageV: 690,
+    requiredCurrentA: 42,
+    minOutputFrequencyHz: 10,
+    maxOutputFrequencyHz: 50,
+    network: "690 V IT",
+    overloadPercent: 150,
+    neutralSystem: "IT",
+    motorCableLengthM: 85,
+    controlMode: "Vectoriel sans capteur",
+    commandLocation: "Distante",
+    protocol: "Profinet",
+    dcsController: "Siemens S7-1500 / PCS 7",
+    installation: "Intérieure — armoire",
+    ambientTemperatureC: 45,
+    altitudeM: 20,
+    ambientHumidityPercent: 75,
+    availableDimensions: "800 × 1800 × 600 mm",
+    ipRating: "IP55",
+    quantity: 2,
+    criticality: "Haute",
+    desiredDate: futureDate(4),
+    equipmentState: "En service",
+    shutdownPossible: true,
+    electricalDiagrams: true,
+    commissioning: true,
+    training: false,
+    spareParts: true,
+    comments: "Remplacement planifié lors du prochain arrêt. Installation existante à conserver autant que possible.",
+    options: [
+      "Bypass",
+      "Réactance réseau",
+      "Filtre CEM",
+      "Marche / arrêt",
+      "Arrêt d’urgence",
+      "Consigne 4–20 mA",
+      "Retour vitesse",
+      "Entrées / sorties TOR",
+      "Présence de poussière",
+    ],
+  };
+}
