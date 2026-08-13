@@ -10,7 +10,7 @@ export function LandingPage() {
         </nav>
       </header>
 
-      <section className="vd-hero">
+      <section className="vd-hero" style={{ gridTemplateColumns: "minmax(0, 1fr)", gap: 0 }}>
         <div className="vd-hero-copy">
           <span className="vd-kicker">VARIATECH SOLUTIONS · JORF LASFAR</span>
           <h1>Recensement des besoins VFD.</h1>
