@@ -29,7 +29,8 @@ test("renders the VARIA Drive landing page", async () => {
   assert.match(html, /<title>VARIA Drive — Recensement VFD(?: · VARIA Drive)?<\/title>/i);
   assert.match(html, /Recensement des besoins VFD/);
   assert.match(html, /href="\/login"/);
-  assert.doesNotMatch(html, /href="\/signup"/);
+  assert.match(html, /href="\/signup"/);
+  assert.match(html, /Créer un compte/);
   assert.doesNotMatch(html, /Consolidation/);
   assert.doesNotMatch(html, /Choisissez votre espace/);
   assert.doesNotMatch(html, /href="\/admin"/);
