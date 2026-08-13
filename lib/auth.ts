@@ -60,9 +60,14 @@ function resolveEntity(email: string, config: RuntimeEnv) {
 function devUser(request: Request, config: RuntimeEnv): SessionUser | null {
   if (config.ENVIRONMENT !== "development" || config.DEV_AUTH_BYPASS !== "true") return null;
   const role: UserRole = readCookie(request, "varia_dev_role") === "entity" ? "entity" : "admin";
-  return role === "admin"
-    ? { id: "dev-admin", email: "nadia.berrada@variatech.ma", name: "Nadia Berrada", role, entity: "VARIATECH Solutions", devMode: true }
-    : { id: "dev-entity", email: "y.elamrani@ocp.ma", name: "Youssef El Amrani", role, entity: "OCP — Laverie", devMode: true };
+  if (role === "admin") {
+    return { id: "dev-admin", email: "nadia.berrada@variatech.ma", name: "Nadia Berrada", role, entity: "VARIATECH Solutions", devMode: true };
+  }
+
+  const email = readCookie(request, "varia_dev_email")?.trim().toLowerCase() || "y.elamrani@ocp.ma";
+  const name = readCookie(request, "varia_dev_name")?.trim() || "Youssef El Amrani";
+  const entity = readCookie(request, "varia_dev_entity")?.trim() || "OCP — Laverie";
+  return { id: `dev-entity:${email}`, email, name, role, entity, devMode: true };
 }
 
 export async function authenticate(request: Request): Promise<SessionUser> {
