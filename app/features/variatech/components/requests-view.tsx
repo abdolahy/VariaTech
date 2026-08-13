@@ -15,7 +15,9 @@ export function RequestsView({ requests, admin, onSelect }: {
   const [status, setStatus] = useState("Tous les statuts");
   const [voltage, setVoltage] = useState("Toutes les tensions");
   const voltages = useMemo(() => [...new Set(requests.map((item) => item.nominalVoltageV))].sort((a, b) => a - b), [requests]);
-  const statusOptions = admin ? REQUEST_STATUSES.filter((item) => item !== "Brouillon" && item !== "Soumise") : REQUEST_STATUSES;
+  const statusOptions = admin
+    ? REQUEST_STATUSES.filter((item) => !["Brouillon", "Soumise", "Solution proposée"].includes(item))
+    : REQUEST_STATUSES;
   const filtered = requests.filter((item) => {
     const matchesQuery = `${item.reference} ${item.equipmentTag} ${item.entity} ${item.application}`.toLowerCase().includes(query.toLowerCase());
     const matchesStatus = status === "Tous les statuts" || item.status === status;
