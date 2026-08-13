@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { EntitySignupScreen } from "../components/entity-signup-screen";
 
 export default function SignupPage() {
-  redirect("/login");
+  return <EntitySignupScreen />;
 }
