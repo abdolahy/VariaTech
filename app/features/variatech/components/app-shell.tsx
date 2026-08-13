@@ -41,11 +41,12 @@ export function Sidebar({ portal, view, user, onView, onNew }: {
   onView: (view: View) => void;
   onNew: () => void;
 }) {
-  // Catalogue and consolidation remain implemented but are intentionally hidden
-  // from navigation for the current project-review stage.
+  // The dedicated consolidation view remains implemented but hidden from
+  // navigation. Entities retain catalogue access as required by the PFE brief.
   const entityNav: { key: EntityView; index: string; label: string }[] = [
     { key: "dashboard", index: "01", label: "Vue d’ensemble" },
     { key: "requests", index: "02", label: "Mes demandes" },
+    { key: "catalogue", index: "03", label: "Solutions VARIATECH" },
   ];
   const adminNav: { key: AdminView; index: string; label: string }[] = [
     { key: "pilotage", index: "01", label: "Pilotage" },
@@ -99,6 +100,7 @@ export function MobileNav({ portal, view, onView }: { portal: Portal; view: View
     ? [
       { key: "dashboard", index: "01", label: "Accueil" },
       { key: "requests", index: "02", label: "Demandes" },
+      { key: "catalogue", index: "03", label: "Solutions" },
     ]
     : [
       { key: "pilotage", index: "01", label: "Pilotage" },
