@@ -18,7 +18,7 @@ const spaces = [
     href: "/admin",
     index: "02",
     title: "Espace VARIATECH",
-    description: "Qualifier les demandes, consolider les volumes et préparer les consultations.",
+    description: "Qualifier les demandes, suivre les volumes et préparer les consultations.",
     action: "Accéder à l’administration",
   },
 ];
@@ -28,7 +28,7 @@ export function LoginScreen() {
   const [error, setError] = useState("");
 
   async function openLocalSpace(event: MouseEvent<HTMLAnchorElement>, role: UserRole, href: string) {
-    if (!['localhost', '127.0.0.1'].includes(window.location.hostname)) return;
+    if (!["localhost", "127.0.0.1"].includes(window.location.hostname)) return;
     event.preventDefault();
     setOpening(role);
     setError("");
@@ -62,7 +62,7 @@ export function LoginScreen() {
           <dl>
             <div><dt>01</dt><dd><strong>Saisie technique</strong><span>Puissance, tension et contraintes réelles</span></dd></div>
             <div><dt>02</dt><dd><strong>Qualification VARIATECH</strong><span>Analyse, solution et validation</span></dd></div>
-            <div><dt>03</dt><dd><strong>Consolidation</strong><span>Volumes exploitables pour consultation</span></dd></div>
+            <div><dt>03</dt><dd><strong>Suivi</strong><span>Volumes et demandes prêts pour consultation</span></dd></div>
           </dl>
         </div>
 

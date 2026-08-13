@@ -134,11 +134,62 @@ export async function exportRequestsPdf(requests: VfdRequest[], filename: string
 export async function exportRequestPdf(item: VfdRequest) {
   const { jsPDF } = await import("jspdf");
   const document = new jsPDF({ unit: "mm", format: "a4" });
+  const yn = (value?: boolean) => value ? "Oui" : "Non";
   const sections: Array<[string, Array<[string, string]>]> = [
-    ["Identification", [["Référence", item.reference], ["Entité", item.entity], ["Atelier / unité", `${item.workshop} / ${item.unit}`], ["Équipement", `${item.equipmentTag} — ${item.equipmentName}`], ["Application", item.application], ["Nature du besoin", item.needType]]],
-    ["Moteur", [["Puissance", `${formatNumber(item.motorPowerKw, 2)} kW`], ["Tension / courant", `${item.nominalVoltageV} V / ${item.nominalCurrentA} A`], ["Fréquence / vitesse", `${item.frequencyHz} Hz / ${item.speedRpm} tr/min`], ["Type", item.motorType]]],
-    ["Variateur", [["Alimentation / sortie", `${item.supplyVoltageV} V / ${item.outputVoltageV} V`], ["Courant requis", `${item.requiredCurrentA} A`], ["Plage de fréquence", `${item.minOutputFrequencyHz}–${item.maxOutputFrequencyHz} Hz`], ["Commande", item.controlMode], ["Communication", item.protocol], ["Options", item.options.join(", ") || "Aucune"]]],
-    ["Installation et besoin", [["Installation", item.installation], ["Ambiance", `${item.ambientTemperatureC} °C / altitude ${item.altitudeM} m`], ["Protection", item.ipRating], ["Quantité", String(item.quantity)], ["Criticité", item.criticality], ["Date souhaitée", formatDate(item.desiredDate)], ["Statut", item.status]]],
+    ["Identification du besoin", [
+      ["Référence", item.reference],
+      ["Site", item.site],
+      ["Entité", item.entity],
+      ["Atelier / unité", [item.workshop, item.unit].filter(Boolean).join(" / ") || "Non renseigné"],
+      ["Demandeur", `${item.requesterName}${item.requesterRole ? ` — ${item.requesterRole}` : ""}`],
+      ["Email / téléphone", `${item.email}${item.phone ? ` / ${item.phone}` : ""}`],
+      ["Équipement", `${item.equipmentTag} — ${item.equipmentName}`],
+      ["Application", item.application],
+      ["Nature du besoin", item.needType],
+    ]],
+    ["Caractéristiques du moteur", [
+      ["Puissance", `${formatNumber(item.motorPowerKw, 2)} kW`],
+      ["Tension nominale", `${item.nominalVoltageV} V`],
+      ["Courant nominal", `${item.nominalCurrentA} A`],
+      ["Fréquence / vitesse", `${item.frequencyHz} Hz / ${item.speedRpm} tr/min`],
+      ["Type de moteur", item.motorType],
+      ["Nombre de moteurs", String(item.motorCount)],
+    ]],
+    ["Spécifications électriques VFD", [
+      ["Alimentation / sortie", `${item.supplyVoltageV} V / ${item.outputVoltageV} V`],
+      ["Courant requis", `${item.requiredCurrentA} A`],
+      ["Plage de fréquence", `${item.minOutputFrequencyHz}–${item.maxOutputFrequencyHz} Hz`],
+      ["Réseau", item.network],
+      ["Surcharge requise", `${item.overloadPercent} %`],
+      ["Régime de neutre", item.neutralSystem || "Non renseigné"],
+      ["Longueur câble moteur", `${formatNumber(item.motorCableLengthM ?? 0, 1)} m`],
+      ["Options / filtres", item.options.join(", ") || "Aucun"],
+    ]],
+    ["Commande et communication", [
+      ["Mode de commande", item.controlMode],
+      ["Commande", item.commandLocation],
+      ["Protocole", item.protocol],
+      ["DCS / automate", item.dcsController || "Non renseigné"],
+    ]],
+    ["Installation et exploitation", [
+      ["Installation", item.installation],
+      ["Température", `${item.ambientTemperatureC} °C`],
+      ["Altitude", `${item.altitudeM} m`],
+      ["Humidité", `${item.ambientHumidityPercent ?? 0} %`],
+      ["Indice IP", item.ipRating],
+      ["Dimensions disponibles", item.availableDimensions || "Non renseigné"],
+      ["Quantité", String(item.quantity)],
+      ["Criticité", item.criticality],
+      ["Date souhaitée", formatDate(item.desiredDate)],
+      ["État équipement", item.equipmentState || "Non renseigné"],
+      ["Arrêt possible", yn(item.shutdownPossible)],
+      ["Schémas disponibles", yn(item.electricalDiagrams)],
+      ["Mise en service", yn(item.commissioning)],
+      ["Formation", yn(item.training)],
+      ["Pièces de rechange", yn(item.spareParts)],
+      ["Commentaires", item.comments || "Aucun commentaire"],
+      ["Statut", item.status],
+    ]],
   ];
   document.setFillColor(15, 87, 73);
   document.rect(0, 0, 210, 15, "F");
@@ -173,7 +224,8 @@ export async function exportRequestPdf(item: VfdRequest) {
       document.text(label, 18, y);
       document.setFont("helvetica", "bold");
       document.setTextColor(32, 48, 43);
-      document.text(document.splitTextToSize(value, 115)[0] ?? "—", 72, y);
+      const rendered = document.splitTextToSize(value, 115)[0] ?? "—";
+      document.text(rendered, 72, y);
       y += 8;
     });
     y += 3;

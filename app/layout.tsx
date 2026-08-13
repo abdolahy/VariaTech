@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const base = new URL(`${protocol}://${host}`);
   const title = "VARIA Drive — Recensement VFD";
-  const description = "Plateforme VARIATECH de recensement, qualification et consolidation des besoins VFD.";
+  const description = "Plateforme VARIATECH de recensement, qualification et suivi des besoins VFD.";
   return {
     metadataBase: base,
     title,

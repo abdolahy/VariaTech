@@ -16,6 +16,10 @@ function Detail({ label, value, accent = false, wide = false }: { label: string;
   return <div className={`detail-item ${wide ? "wide" : ""}`}><span>{label}</span><strong className={accent ? "accent" : ""}>{value}</strong></div>;
 }
 
+function yesNo(value?: boolean) {
+  return value ? "Oui" : "Non";
+}
+
 export function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: {
   item: VfdRequest;
   admin: boolean;
@@ -49,11 +53,68 @@ export function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: {
         <div className="detail-tabs"><button className={tab === "technical" ? "active" : ""} onClick={() => setTab("technical")}>Spécifications</button><button className={tab === "documents" ? "active" : ""} onClick={() => setTab("documents")}>Documents <span>{item.attachments.length}</span></button><button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Historique</button></div>
         <div className="detail-content">
           {tab === "technical" && <>
-            <DetailSection title="Identification"><Detail label="Entité" value={item.entity} /><Detail label="Atelier / unité" value={`${item.workshop} · ${item.unit}`} /><Detail label="Demandeur" value={`${item.requesterName} — ${item.requesterRole}`} /><Detail label="Nature" value={item.needType} /></DetailSection>
-            <DetailSection title="Moteur"><Detail label="Puissance exacte" value={`${formatNumber(item.motorPowerKw, 2)} kW`} accent /><Detail label="Tension / courant" value={`${item.nominalVoltageV} V · ${item.nominalCurrentA} A`} /><Detail label="Fréquence / vitesse" value={`${item.frequencyHz} Hz · ${item.speedRpm} tr/min`} /><Detail label="Type" value={item.motorType} /></DetailSection>
-            <DetailSection title="VFD & commande"><Detail label="Alimentation" value={`${item.supplyVoltageV} V`} /><Detail label="Courant requis" value={`${item.requiredCurrentA} A`} /><Detail label="Plage fréquence" value={`${item.minOutputFrequencyHz}–${item.maxOutputFrequencyHz} Hz`} /><Detail label="Commande" value={item.controlMode} /><Detail label="Communication" value={item.protocol} /><Detail label="Options" value={item.options.join(" · ") || "Aucune"} wide /></DetailSection>
-            <DetailSection title="Installation"><Detail label="Configuration" value={item.installation} /><Detail label="Ambiance" value={`${item.ambientTemperatureC} °C · ${item.altitudeM} m`} /><Detail label="Protection" value={item.ipRating} /><Detail label="Volume" value={`${item.quantity} VFD`} accent /></DetailSection>
-            {admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Données partenaire industriel</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "À définir"} /><Detail label="Modèle équivalent" value={item.partnerModel ?? "À définir"} /><Detail label="Coût d’achat indicatif" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "À consulter"} /><Detail label="Délai fournisseur" value={item.supplierLeadTime ?? "À consulter"} /><Detail label="Niveau d’intégration" value={item.integrationLevel ?? "À définir"} /><Detail label="Pièces de rechange" value={item.spareAvailability ?? "À confirmer"} /></div></section>}
+            <DetailSection title="Identification du besoin">
+              <Detail label="Site" value={item.site} />
+              <Detail label="Entité" value={item.entity} />
+              <Detail label="Atelier / unité" value={[item.workshop, item.unit].filter(Boolean).join(" · ") || "Non renseigné"} />
+              <Detail label="Demandeur" value={`${item.requesterName}${item.requesterRole ? ` — ${item.requesterRole}` : ""}`} />
+              <Detail label="Email" value={item.email} />
+              <Detail label="Téléphone" value={item.phone || "Non renseigné"} />
+              <Detail label="Tag équipement" value={item.equipmentTag} />
+              <Detail label="Désignation" value={item.equipmentName} />
+              <Detail label="Application" value={item.application} />
+              <Detail label="Nature du besoin" value={item.needType} />
+            </DetailSection>
+
+            <DetailSection title="Caractéristiques du moteur">
+              <Detail label="Puissance exacte" value={`${formatNumber(item.motorPowerKw, 2)} kW`} accent />
+              <Detail label="Tension nominale" value={`${item.nominalVoltageV} V`} />
+              <Detail label="Courant nominal" value={`${item.nominalCurrentA} A`} />
+              <Detail label="Fréquence" value={`${item.frequencyHz} Hz`} />
+              <Detail label="Vitesse nominale" value={`${item.speedRpm} tr/min`} />
+              <Detail label="Type de moteur" value={item.motorType} />
+              <Detail label="Nombre de moteurs" value={String(item.motorCount)} />
+            </DetailSection>
+
+            <DetailSection title="Spécifications électriques du VFD">
+              <Detail label="Tension d’alimentation" value={`${item.supplyVoltageV} V`} />
+              <Detail label="Tension de sortie" value={`${item.outputVoltageV} V`} />
+              <Detail label="Courant requis" value={`${item.requiredCurrentA} A`} />
+              <Detail label="Plage de fréquence" value={`${item.minOutputFrequencyHz}–${item.maxOutputFrequencyHz} Hz`} />
+              <Detail label="Réseau" value={item.network} />
+              <Detail label="Surcharge requise" value={`${item.overloadPercent} %`} />
+              <Detail label="Régime de neutre" value={item.neutralSystem || "Non renseigné"} />
+              <Detail label="Longueur câble moteur" value={`${formatNumber(item.motorCableLengthM ?? 0, 1)} m`} />
+              <Detail label="Options / filtres" value={item.options.join(" · ") || "Aucun"} wide />
+            </DetailSection>
+
+            <DetailSection title="Commande & communication">
+              <Detail label="Mode de commande" value={item.controlMode} />
+              <Detail label="Commande" value={item.commandLocation} />
+              <Detail label="Protocole" value={item.protocol} />
+              <Detail label="DCS / automate" value={item.dcsController || "Non renseigné"} />
+            </DetailSection>
+
+            <DetailSection title="Installation & exploitation">
+              <Detail label="Configuration" value={item.installation} />
+              <Detail label="Température ambiante" value={`${item.ambientTemperatureC} °C`} />
+              <Detail label="Altitude" value={`${item.altitudeM} m`} />
+              <Detail label="Humidité" value={`${item.ambientHumidityPercent ?? 0} %`} />
+              <Detail label="Indice de protection" value={item.ipRating} />
+              <Detail label="Dimensions disponibles" value={item.availableDimensions || "Non renseigné"} />
+              <Detail label="Quantité demandée" value={`${item.quantity} VFD`} accent />
+              <Detail label="Criticité" value={item.criticality} />
+              <Detail label="Date souhaitée" value={formatDate(item.desiredDate)} />
+              <Detail label="État équipement" value={item.equipmentState || "Non renseigné"} />
+              <Detail label="Arrêt possible" value={yesNo(item.shutdownPossible)} />
+              <Detail label="Schémas disponibles" value={yesNo(item.electricalDiagrams)} />
+              <Detail label="Mise en service" value={yesNo(item.commissioning)} />
+              <Detail label="Formation" value={yesNo(item.training)} />
+              <Detail label="Pièces de rechange" value={yesNo(item.spareParts)} />
+              <Detail label="Commentaires" value={item.comments || "Aucun commentaire"} wide />
+            </DetailSection>
+
+            {admin && <section className="partner-box"><div className="partner-title"><span>CONFIDENTIEL</span><h3>Données partenaire industriel</h3></div><div className="partner-grid"><Detail label="Référence partenaire" value={item.partnerReference ?? "À définir"} /><Detail label="Modèle équivalent" value={item.partnerModel ?? "À définir"} /><Detail label="Coût d’achat indicatif" value={item.purchaseCost ? `${formatNumber(item.purchaseCost)} MAD` : "À consulter"} /><Detail label="Délai fournisseur" value={item.supplierLeadTime ?? "À consulter"} /><Detail label="Garantie" value={item.warranty ?? "À confirmer"} /><Detail label="Niveau d’intégration" value={item.integrationLevel ?? "À définir"} /><Detail label="Pièces de rechange" value={item.spareAvailability ?? "À confirmer"} /></div></section>}
           </>}
           {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.toLowerCase().endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Pièce sécurisée rattachée à la demande</small></div><a className="document-download" href={`/api/uploads?reference=${encodeURIComponent(item.reference)}&filename=${encodeURIComponent(file)}`} download>Télécharger</a></div>)}</div>}
           {tab === "history" && <div className="history-list">{[["Demande mise à jour", item.updatedAt], ["Spécifications transmises", item.createdAt], ["Demande créée", item.createdAt]].map(([label, date], index) => <div key={`${label}-${index}`}><i /><span><strong>{label}</strong><small>{formatDate(date)}</small></span></div>)}</div>}
