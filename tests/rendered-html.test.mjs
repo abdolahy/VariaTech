@@ -27,9 +27,10 @@ test("renders the VARIA Drive landing page", async () => {
   assert.match(response.headers.get("cache-control") ?? "", /no-store/);
   const html = await response.text();
   assert.match(html, /<title>VARIA Drive — Recensement VFD(?: · VARIA Drive)?<\/title>/i);
-  assert.match(html, /Les besoins VFD terrain/);
+  assert.match(html, /Recensement des besoins VFD/);
   assert.match(html, /href="\/login"/);
-  assert.match(html, /href="\/signup"/);
+  assert.doesNotMatch(html, /href="\/signup"/);
+  assert.doesNotMatch(html, /Consolidation/);
   assert.doesNotMatch(html, /Choisissez votre espace/);
   assert.doesNotMatch(html, /href="\/admin"/);
   assert.doesNotMatch(html, /Référence partenaire/);
