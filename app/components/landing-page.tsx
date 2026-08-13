@@ -15,8 +15,8 @@ export function LandingPage() {
           <span className="vd-kicker">VARIATECH SOLUTIONS · JORF LASFAR</span>
           <h1>Recensement des besoins VFD.</h1>
           <p>
-            Déclarez les caractéristiques réelles de votre besoin. VARIATECH assure ensuite la qualification,
-            la consolidation et le suivi de la demande.
+            Déclarez les caractéristiques réelles de votre besoin. VARIATECH assure ensuite la qualification
+            technique et le suivi de la demande.
           </p>
           <div className="vd-hero-links">
             <Link href="/login">Accéder à la plateforme <span>→</span></Link>
