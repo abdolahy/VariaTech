@@ -5,13 +5,14 @@ import type { RequestStatus, VfdRequest } from "../../../../lib/types";
 import { exportRequestsExcel, exportRequestsPdf } from "../client/exports";
 import { formatDate, formatNumber, statusShort } from "../lib/format";
 
-export function StatusBadge({ status }: { status: RequestStatus }) {
+export function StatusBadge({ status, admin = false }: { status: RequestStatus; admin?: boolean }) {
+  const isNewAdminRequest = admin && (status === "Brouillon" || status === "Soumise");
   const tone = status === "Complément requis"
     ? "warning"
     : ["Validée", "Commande confirmée", "Clôturée"].includes(status)
       ? "success"
-      : status === "Soumise" ? "neutral" : "progress";
-  return <span className={`status ${tone}`}><i />{statusShort[status]}</span>;
+      : isNewAdminRequest || status === "Soumise" ? "neutral" : "progress";
+  return <span className={`status ${tone}`}><i />{isNewAdminRequest ? "À traiter" : statusShort[status]}</span>;
 }
 
 export function RequestTable({ rows, onSelect, compact = false, admin = false }: {
@@ -32,7 +33,7 @@ export function RequestTable({ rows, onSelect, compact = false, admin = false }:
             <td><strong>{formatNumber(item.motorPowerKw, 1)} kW</strong><small>{formatNumber(item.nominalVoltageV)} V · {item.protocol}{compact ? ` · Qté ${item.quantity}` : ""}</small></td>
             {!compact && <td><strong>{item.quantity}</strong></td>}
             <td><strong>{formatDate(item.desiredDate)}</strong><small className={`criticality ${item.criticality.toLowerCase()}`}>{item.criticality}</small></td>
-            <td><StatusBadge status={item.status} /></td>
+            <td><StatusBadge status={item.status} admin={admin} /></td>
             <td><button type="button" className="row-action" onClick={(event) => { event.stopPropagation(); onSelect(item); }} aria-label={`Ouvrir ${item.reference}`}>→</button></td>
           </tr>
         ))}</tbody>
