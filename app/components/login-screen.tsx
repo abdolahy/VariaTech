@@ -64,7 +64,7 @@ export function LoginScreen() {
       throw new Error("Session indisponible.");
     } catch {
       setOpening(null);
-      setError("Impossible d’ouvrir cet espace. Vérifiez la configuration d’accès.");
+      setError("Impossible d’ouvrir cet espace. Vérifiez la configuration de connexion.");
     }
   }
 
@@ -102,7 +102,7 @@ export function LoginScreen() {
         </div>
       </section>
 
-      <footer className="login-footer"><span>VARIA Drive · Jorf Lasfar</span><a href="mailto:support@variatech.ma?subject=Accès%20VARIA%20Drive">Assistance d’accès</a></footer>
+      <footer className="login-footer"><span>VARIA Drive · Jorf Lasfar</span><a href="mailto:support@variatech.ma?subject=Support%20VARIA%20Drive">Assistance</a></footer>
     </main>
   );
 }

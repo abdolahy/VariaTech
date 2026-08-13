@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
 export function EntitySignupScreen() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [entity, setEntity] = useState("");
@@ -30,7 +32,7 @@ export function EntitySignupScreen() {
       });
       if (!response.ok) throw new Error("Création de compte indisponible.");
       window.localStorage.setItem("varia_preview_entity", JSON.stringify(profile));
-      window.location.assign("/portal");
+      router.push("/portal");
     } catch {
       setSubmitting(false);
       setError("Impossible de créer le compte pour le moment.");
