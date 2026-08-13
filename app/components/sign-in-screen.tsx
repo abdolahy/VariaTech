@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 export function SignInScreen() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +24,7 @@ export function SignInScreen() {
           body: JSON.stringify({ role: "entity" }),
         });
         if (!response.ok) throw new Error();
-        window.location.assign("/portal");
+        router.push("/portal");
         return;
       } catch {
         setError("Le mode de développement n’est pas configuré. Activez DEV_AUTH_BYPASS pour tester localement.");
@@ -31,7 +33,7 @@ export function SignInScreen() {
       }
     }
 
-    window.location.assign("/portal");
+    router.push("/portal");
   }
 
   return (
@@ -41,7 +43,7 @@ export function SignInScreen() {
         <header>
           <span>PORTAIL ENTITÉ</span>
           <h1>Se connecter</h1>
-          <p>Accédez à vos demandes VFD, vos brouillons et leur suivi de qualification.</p>
+          <p>Accédez à vos demandes VFD et à leur suivi de qualification.</p>
         </header>
 
         <form onSubmit={submit} className="entity-auth-form">
@@ -50,7 +52,7 @@ export function SignInScreen() {
           <button className="entity-auth-primary" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
         </form>
 
-        <p className="entity-auth-switch">Nouveau sur VARIA Drive ? <Link href="/signup">Créer un compte</Link></p>
+        <p className="entity-auth-switch">Besoin d’un accès ? <a href="mailto:support@variatech.ma?subject=Accès%20VARIA%20Drive">Contactez VARIATECH</a></p>
       </section>
     </main>
   );
