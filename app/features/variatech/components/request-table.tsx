@@ -39,7 +39,7 @@ export function RequestTable({ rows, onSelect, compact = false, admin = false }:
         ))}</tbody>
       </table>
       {!rows.length && <div className="empty-state"><span>⌕</span><strong>Aucune demande trouvée</strong><p>Modifiez les filtres pour élargir les résultats.</p></div>}
-      {compact && rows.length > 0 && <div className="table-footer">Données consolidées au {formatDate(new Date().toISOString())}</div>}
+      {compact && rows.length > 0 && <div className="table-footer">Données mises à jour au {formatDate(new Date().toISOString())}</div>}
     </div>
   );
 }
