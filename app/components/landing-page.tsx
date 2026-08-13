@@ -24,12 +24,6 @@ export function LandingPage() {
             <Link href="/signup">Créer un compte entité <span>→</span></Link>
           </div>
         </div>
-        <aside className="vd-hero-spec" aria-label="Fonctions principales">
-          <div><span>01</span><strong>Recensement</strong><small>Puissance, tension, courant, application et environnement saisis selon le besoin réel.</small></div>
-          <div><span>02</span><strong>Qualification</strong><small>Contrôle des informations, compléments et association d’une solution VARIATECH.</small></div>
-          <div><span>03</span><strong>Consolidation</strong><small>Volumes par puissance, tension, application, entité et échéance.</small></div>
-          <div><span>04</span><strong>Suivi</strong><small>Du brouillon jusqu’à la validation, l’offre, la commande et la clôture.</small></div>
-        </aside>
       </section>
 
       <section className="vd-landing-strip">
