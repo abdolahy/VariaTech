@@ -34,6 +34,11 @@ export default defineConfig(async () => {
 
   return {
     server: { watch: { useFsEvents: false, usePolling: true } },
+    optimizeDeps: {
+      // vinext provides RSC/client shims that must keep the same module identity
+      // across Vite environments; pre-bundling them can trigger RSC warnings.
+      exclude: ["vinext"],
+    },
     plugins: [
       vinext(),
       cloudflare({
