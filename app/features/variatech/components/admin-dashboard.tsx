@@ -45,7 +45,7 @@ export function AdminDashboard({ requests, onSelect, onViewAll }: {
 
   return (
     <>
-      <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Consolidation Jorf Lasfar" description="Vue opérationnelle des besoins VFD déclarés par l’ensemble des entités." action={<ExportActions requests={requests} baseName="rapport-vfd-jorf-lasfar" title="Rapport VFD — Jorf Lasfar" />} />
+      <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Vue d’ensemble Jorf Lasfar" description="Suivi opérationnel des besoins VFD déclarés par l’ensemble des entités." action={<ExportActions requests={requests} baseName="rapport-vfd-jorf-lasfar" title="Rapport VFD — Jorf Lasfar" />} />
       <div className="metric-grid admin-metrics">
         <Metric label="VFD demandés" value={String(totalUnits)} trend={`${requests.length} demandes`} tone="green" icon="VFD" />
         <Metric label="Puissance installée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="kW" />
@@ -58,7 +58,7 @@ export function AdminDashboard({ requests, onSelect, onViewAll }: {
           <div className="pipeline-bars">{pipeline.map(([label, value, color]) => (
             <div key={label}><div><span>{label}</span><strong>{value}</strong></div><div className="bar"><i style={{ width: `${Math.min(100, Math.max(8, value * 24))}%`, background: color }} /></div></div>
           ))}</div>
-          <div className="pipeline-total"><span>Volume total recensé</span><strong>{totalUnits} unités</strong><span className="delta">Consolidation automatique</span></div>
+          <div className="pipeline-total"><span>Volume total recensé</span><strong>{totalUnits} unités</strong><span className="delta">Mise à jour automatique</span></div>
         </section>
         <section className="card voltage-card"><div className="card-head"><div><h2>Répartition tension</h2><p>Unités recensées</p></div></div><VoltageDonut requests={requests} /></section>
       </div>
