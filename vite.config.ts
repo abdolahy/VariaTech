@@ -22,6 +22,10 @@ const localBindingConfig = {
   ],
 };
 
+const vinextOptimization = {
+  exclude: ["vinext"],
+};
+
 export default defineConfig(async () => {
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
@@ -34,10 +38,11 @@ export default defineConfig(async () => {
 
   return {
     server: { watch: { useFsEvents: false, usePolling: true } },
-    optimizeDeps: {
-      // vinext provides RSC/client shims that must keep the same module identity
-      // across Vite environments; pre-bundling them can trigger RSC warnings.
-      exclude: ["vinext"],
+    // Top-level optimizeDeps configures the client environment. RSC is a
+    // separate Vite environment, so it needs the same exclusion explicitly.
+    optimizeDeps: vinextOptimization,
+    environments: {
+      rsc: { optimizeDeps: vinextOptimization },
     },
     plugins: [
       vinext(),
