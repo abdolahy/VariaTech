@@ -40,40 +40,26 @@ export function EntitySignupScreen() {
   }
 
   return (
-    <main className="login-page">
-      <header className="login-header">
-        <div className="login-brand"><span className="login-brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>VARIA</strong><b>DRIVE</b></span></div>
-        <span>VARIATECH Solutions</span>
-      </header>
+    <main className="entity-auth-page">
+      <Link href="/" className="entity-auth-brand"><strong>VARIA</strong><span>DRIVE</span></Link>
+      <section className="entity-auth-card">
+        <header>
+          <span>PORTAIL ENTITÉ</span>
+          <h1>Créer un compte</h1>
+        </header>
 
-      <section className="login-layout">
-        <div className="login-intro">
-          <span className="login-kicker">PORTAIL ENTITÉ</span>
-          <h1>Créer votre accès<br />en quelques instants.</h1>
-          <p>Votre compte vous permet de déclarer un besoin VFD, transmettre les caractéristiques techniques et suivre sa validation par VARIATECH.</p>
-          <dl>
-            <div><dt>01</dt><dd><strong>Créer le compte</strong><span>Identité professionnelle et entité</span></dd></div>
-            <div><dt>02</dt><dd><strong>Soumettre une demande</strong><span>Données moteur, VFD et documents</span></dd></div>
-            <div><dt>03</dt><dd><strong>Suivre la validation</strong><span>Statut mis à jour par VARIATECH</span></dd></div>
-          </dl>
-        </div>
-
-        <form className="login-panel" onSubmit={submit}>
-          <div className="login-panel-head"><span>CRÉATION DE COMPTE</span><h2>Compte demandeur</h2><p>Renseignez vos informations professionnelles.</p></div>
-          <div className="form-grid">
-            <label className="field"><span>Nom complet *</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Youssef El Amrani" autoComplete="name" /></label>
-            <label className="field"><span>Email professionnel *</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@ocp.ma" autoComplete="email" /></label>
-            <label className="field"><span>Entité *</span><input value={entity} onChange={(e) => setEntity(e.target.value)} placeholder="Ex. OCP — Laverie" /></label>
-            <label className="field"><span>Mot de passe *</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></label>
-            <label className="field"><span>Confirmer le mot de passe *</span><input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" /></label>
-          </div>
-          {error && <p className="login-error" role="alert">{error}</p>}
-          <button className="primary" type="submit" disabled={submitting}>{submitting ? "Création…" : "Créer mon compte"}</button>
-          <div className="login-security"><i aria-hidden="true" /><span><strong>Déjà inscrit ?</strong><Link href="/login">Retour à la connexion</Link></span></div>
+        <form onSubmit={submit} className="entity-auth-form">
+          <label><span>Nom complet</span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Youssef El Amrani" autoComplete="name" required /></label>
+          <label><span>Email professionnel</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="prenom.nom@ocp.ma" autoComplete="email" required /></label>
+          <label><span>Entité</span><input value={entity} onChange={(event) => setEntity(event.target.value)} placeholder="OCP — Laverie" required /></label>
+          <label><span>Mot de passe</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required /></label>
+          <label><span>Confirmer le mot de passe</span><input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required /></label>
+          {error && <p className="entity-auth-error" role="alert">{error}</p>}
+          <button className="entity-auth-primary" disabled={submitting}>{submitting ? "Création…" : "Créer le compte"}</button>
         </form>
-      </section>
 
-      <footer className="login-footer"><span>VARIA Drive · Jorf Lasfar</span><span>Plateforme interne VARIATECH</span></footer>
+        <p className="entity-auth-switch">Déjà inscrit ? <Link href="/login">Se connecter</Link></p>
+      </section>
     </main>
   );
 }

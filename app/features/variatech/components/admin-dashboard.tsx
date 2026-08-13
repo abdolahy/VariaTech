@@ -37,9 +37,8 @@ export function AdminDashboard({ requests, onSelect, onViewAll }: {
   const totalPower = requests.reduce((sum, item) => sum + item.motorPowerKw * item.quantity, 0);
   const urgent = requests.filter((item) => ["Haute", "Critique"].includes(item.criticality)).length;
   const pipeline = [
-    ["À vérifier", requests.filter((item) => ["Soumise", "En vérification"].includes(item.status)).length, "#d99126"],
-    ["À qualifier", requests.filter((item) => ["Complément requis", "Qualification technique"].includes(item.status)).length, "#348b7a"],
-    ["Proposées", requests.filter((item) => item.status === "Solution proposée").length, "#6483b8"],
+    ["À vérifier", requests.filter((item) => ["Brouillon", "Soumise", "En vérification"].includes(item.status)).length, "#d99126"],
+    ["À qualifier", requests.filter((item) => ["Complément requis", "Qualification technique", "Solution proposée"].includes(item.status)).length, "#348b7a"],
     ["Validées +", requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length, "#1a6a59"],
   ] as const;
 
@@ -48,7 +47,7 @@ export function AdminDashboard({ requests, onSelect, onViewAll }: {
       <SectionTitle eyebrow="CENTRE DE PILOTAGE" title="Vue d’ensemble Jorf Lasfar" description="Suivi opérationnel des besoins VFD déclarés par l’ensemble des entités." action={<ExportActions requests={requests} baseName="rapport-vfd-jorf-lasfar" title="Rapport VFD — Jorf Lasfar" />} />
       <div className="metric-grid admin-metrics">
         <Metric label="VFD demandés" value={String(totalUnits)} trend={`${requests.length} demandes`} tone="green" icon="VFD" />
-        <Metric label="Puissance installée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="kW" />
+        <Metric label="Puissance demandée" value={`${formatNumber(totalPower, 1)} kW`} trend="Puissance × quantité" tone="blue" icon="kW" />
         <Metric label="Besoins prioritaires" value={String(urgent)} trend="Criticité haute ou critique" tone="orange" icon="URG" />
         <Metric label="Commandes obtenues" value={String(requests.filter((item) => item.status === "Commande confirmée").length)} trend="Dossiers commandés" tone="violet" icon="CMD" />
       </div>

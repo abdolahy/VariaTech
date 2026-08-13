@@ -43,7 +43,6 @@ export function SignInScreen() {
         <header>
           <span>PORTAIL ENTITÉ</span>
           <h1>Se connecter</h1>
-          <p>Accédez à vos demandes VFD et à leur suivi de qualification.</p>
         </header>
 
         <form onSubmit={submit} className="entity-auth-form">
@@ -52,7 +51,7 @@ export function SignInScreen() {
           <button className="entity-auth-primary" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
         </form>
 
-        <p className="entity-auth-switch">Besoin d’un accès ? <a href="mailto:support@variatech.ma?subject=Accès%20VARIA%20Drive">Contactez VARIATECH</a></p>
+        <p className="entity-auth-switch">Nouveau ? <Link href="/signup">Créer un compte</Link></p>
       </section>
     </main>
   );
