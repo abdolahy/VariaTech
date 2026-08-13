@@ -26,7 +26,7 @@ export function AccessScreen({ loading = false, error }: {
         <h1>{loading ? "Ouverture de votre espace" : accessRequired ? "Accès non autorisé" : "Service indisponible"}</h1>
         <p>{loading ? "Vérification de votre session professionnelle…" : error?.message}</p>
         {!loading && (accessRequired
-          ? <a className="primary button-link" href="/signin">Retour à la connexion</a>
+          ? <a className="primary button-link" href="/login">Retour à la connexion</a>
           : <button className="primary" onClick={() => window.location.reload()}>Réessayer</button>)}
         {error?.requestId && <small>Référence support : {error.requestId}</small>}
       </section>
