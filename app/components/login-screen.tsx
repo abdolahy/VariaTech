@@ -11,36 +11,57 @@ const spaces = [
     index: "01",
     title: "Portail entité",
     description: "Déclarer un besoin VFD, joindre les données techniques et suivre son traitement.",
-    action: "Accéder au portail",
+    action: "Se connecter",
   },
   {
     role: "admin" as const,
     href: "/admin",
     index: "02",
     title: "Espace VARIATECH",
-    description: "Qualifier les demandes, suivre les volumes et préparer les consultations.",
+    description: "Analyser les demandes reçues, qualifier les dossiers et valider les spécifications.",
     action: "Accéder à l’administration",
   },
 ];
+
+type PreviewEntity = { name: string; email: string; entity: string };
+
+function savedPreviewEntity(): PreviewEntity | null {
+  try {
+    const raw = window.localStorage.getItem("varia_preview_entity");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PreviewEntity;
+    if (!parsed?.name || !parsed?.email || !parsed?.entity) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 export function LoginScreen() {
   const [opening, setOpening] = useState<UserRole | null>(null);
   const [error, setError] = useState("");
 
-  async function openLocalSpace(event: MouseEvent<HTMLAnchorElement>, role: UserRole, href: string) {
-    if (!["localhost", "127.0.0.1"].includes(window.location.hostname)) return;
+  async function openSpace(event: MouseEvent<HTMLAnchorElement>, role: UserRole, href: string) {
     event.preventDefault();
     setOpening(role);
     setError("");
     try {
+      const profile = role === "entity" ? savedPreviewEntity() : null;
       const response = await fetch("/api/session", {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", "x-varia-request": "1" },
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role, ...(profile ?? {}) }),
       });
-      if (!response.ok) throw new Error("Profil local indisponible.");
-      window.location.assign(href);
+      if (response.ok) {
+        window.location.assign(href);
+        return;
+      }
+      if (response.status === 404) {
+        window.location.assign(href);
+        return;
+      }
+      throw new Error("Session indisponible.");
     } catch {
       setOpening(null);
       setError("Impossible d’ouvrir cet espace. Vérifiez la configuration d’accès.");
@@ -61,23 +82,23 @@ export function LoginScreen() {
           <p>Un accès unique pour déclarer les caractéristiques réelles des installations et piloter leur qualification technique.</p>
           <dl>
             <div><dt>01</dt><dd><strong>Saisie technique</strong><span>Puissance, tension et contraintes réelles</span></dd></div>
-            <div><dt>02</dt><dd><strong>Qualification VARIATECH</strong><span>Analyse, solution et validation</span></dd></div>
-            <div><dt>03</dt><dd><strong>Suivi</strong><span>Volumes et demandes prêts pour consultation</span></dd></div>
+            <div><dt>02</dt><dd><strong>Qualification VARIATECH</strong><span>Analyse et validation des demandes</span></dd></div>
+            <div><dt>03</dt><dd><strong>Suivi</strong><span>Statut clair pour chaque demande transmise</span></dd></div>
           </dl>
         </div>
 
         <div className="login-panel">
-          <div className="login-panel-head"><span>CONNEXION</span><h2>Choisissez votre espace</h2><p>L’identification s’effectue avec votre compte professionnel autorisé.</p></div>
+          <div className="login-panel-head"><span>CONNEXION</span><h2>Choisissez votre espace</h2><p>Connectez-vous comme demandeur ou administrateur VARIATECH.</p></div>
           <div className="login-space-list">
             {spaces.map((space) => (
-              <Link key={space.role} className="login-space" href={space.href} onClick={(event) => openLocalSpace(event, space.role, space.href)} aria-busy={opening === space.role}>
+              <Link key={space.role} className="login-space" href={space.href} onClick={(event) => openSpace(event, space.role, space.href)} aria-busy={opening === space.role}>
                 <span className="login-space-index">{space.index}</span>
                 <span><strong>{space.title}</strong><small>{space.description}</small><b>{opening === space.role ? "Ouverture…" : space.action} <i aria-hidden="true">→</i></b></span>
               </Link>
             ))}
           </div>
+          <div className="login-security"><i aria-hidden="true" /><span><strong>Nouveau demandeur ?</strong><Link href="/signup">Créer un compte entité</Link></span></div>
           {error && <p className="login-error" role="alert">{error}</p>}
-          <div className="login-security"><i aria-hidden="true" /><span><strong>Accès contrôlé</strong>Réservé aux comptes autorisés par VARIATECH.</span></div>
         </div>
       </section>
 
