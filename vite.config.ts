@@ -1,25 +1,29 @@
 import vinext from "vinext";
 import { defineConfig } from "vite";
+import hostingConfig from "./.openai/hosting.json" with { type: "json" };
+import { sites } from "./build/sites-vite-plugin.js";
 
 const LOCAL_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
 
+const { d1, r2 } = hostingConfig;
+
 const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
-  d1_databases: [
+  d1_databases: d1 ? [
     {
-      binding: "DB",
+      binding: d1,
       database_name: "varia-drive-db",
       database_id: LOCAL_DATABASE_ID,
     },
-  ],
-  r2_buckets: [
+  ] : [],
+  r2_buckets: r2 ? [
     {
-      binding: "FILES",
+      binding: r2,
       bucket_name: "varia-drive-files",
     },
-  ],
+  ] : [],
 };
 
 export default defineConfig(async () => {
@@ -36,6 +40,7 @@ export default defineConfig(async () => {
     server: { watch: { useFsEvents: false, usePolling: true } },
     plugins: [
       vinext(),
+      sites(),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         config: localBindingConfig,
