@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { adminPassword, SUPER_ADMIN_EMAIL, TEST_PASSWORD } from "./auth-helpers";
 
 type DemandScenario = {
   tag: string;
@@ -21,15 +22,8 @@ const platePath = path.resolve("public/og.png");
 async function checkOption(page: Page, name: string) {
   const dialog = page.getByRole("dialog", { name: "Demande de variateur de vitesse" });
   const checkbox = dialog.getByRole("checkbox", { name });
-  await checkbox.locator("..").click();
+  await checkbox.check();
   await expect(checkbox).toBeChecked();
-}
-
-async function openEntityPortal(page: Page) {
-  await page.context().addCookies([{ name: "varia_dev_role", value: "entity", domain: "127.0.0.1", path: "/" }]);
-  await page.goto("/portal");
-  await expect(page.getByText("Session sécurisée")).toBeVisible();
-  await expect(page.getByText("PORTAIL ENTITÉ", { exact: true })).toBeVisible();
 }
 
 async function createDemand(page: Page, scenario: DemandScenario) {
@@ -47,6 +41,7 @@ async function createDemand(page: Page, scenario: DemandScenario) {
   await dialog.getByLabel("Désignation *").fill(scenario.equipment);
   await dialog.getByLabel("Application *").selectOption({ label: scenario.application });
   await dialog.getByLabel("Nature du besoin *").selectOption({ label: scenario.needType });
+  await dialog.getByLabel(/Commentaire — besoin/).fill("Besoin confirmé avec l’équipe d’exploitation.");
   await dialog.getByRole("button", { name: "Continuer" }).click();
 
   await dialog.getByLabel("Puissance moteur *").fill(scenario.power);
@@ -55,6 +50,7 @@ async function createDemand(page: Page, scenario: DemandScenario) {
   await dialog.getByLabel("Vitesse nominale").fill(scenario.speed);
   await dialog.locator('input[type="file"]').first().setInputFiles(platePath);
   await expect(dialog.getByText("og.png")).toBeVisible();
+  await dialog.getByLabel(/Commentaire — moteur/).fill("Plaque signalétique vérifiée sur le terrain.");
   await dialog.getByRole("button", { name: "Continuer" }).click();
 
   await dialog.getByLabel("Tension d’alimentation *").fill(scenario.voltage);
@@ -62,17 +58,20 @@ async function createDemand(page: Page, scenario: DemandScenario) {
   await dialog.getByLabel("Courant requis *").fill(scenario.current);
   await dialog.getByLabel("Réseau", { exact: true }).fill(`${scenario.voltage} V`);
   await checkOption(page, "Filtre CEM");
+  await dialog.getByLabel(/Commentaire — VFD/).fill("Conserver la sélectivité des protections existantes.");
   await dialog.getByRole("button", { name: "Continuer" }).click();
 
   await dialog.getByLabel("Protocole").selectOption({ label: scenario.protocol });
   await checkOption(page, "Marche / arrêt");
   await checkOption(page, "Retour vitesse");
+  await dialog.getByLabel(/Commentaire — commande/).fill("Retour vitesse requis dans la supervision.");
   await dialog.getByRole("button", { name: "Continuer" }).click();
 
   await dialog.getByLabel("Quantité demandée *").fill(scenario.quantity);
   await dialog.getByLabel("Niveau de criticité").selectOption({ label: scenario.criticality });
   await dialog.getByLabel("Date souhaitée *").fill(desiredDate.toISOString().slice(0, 10));
   await checkOption(page, "Mise en service");
+  await dialog.getByLabel(/Commentaire — installation/).fill("Accès coordonné pendant l’arrêt programmé.");
   await dialog.getByLabel("Commentaires complémentaires").fill("Demande de validation du parcours utilisateur complet.");
   await dialog.getByRole("button", { name: "Soumettre la demande" }).click();
 
@@ -114,16 +113,30 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   };
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Les besoins terrain, structurés pour décision." })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Accéder au portail/ })).toHaveAttribute("href", "/portal");
-  await expect(page.getByRole("link", { name: /Accéder à l’administration/ })).toHaveAttribute("href", "/admin");
+  await expect(page.getByRole("heading", { name: /Du besoin moteur/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /VARIATECH Solutions/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Explorer les solutions/ })).toHaveAttribute("href", "/catalogue");
+  await expect(page.getByRole("link", { name: /Créer un compte/ }).first()).toHaveAttribute("href", "/signup");
+  await expect(page.getByRole("link", { name: /Se connecter/ }).first()).toHaveAttribute("href", "/login");
 
-  await openEntityPortal(page);
+  await page.goto("/signup");
+  await expect(page.getByRole("heading", { name: "Créer votre compte" })).toBeVisible();
+  await page.getByLabel("Nom complet").fill("QA Maintenance");
+  const entityEmail = `qa.maintenance.${suffix}@ocpgroup.ma`;
+  await page.getByLabel("Email professionnel").fill(entityEmail);
+  await page.getByLabel("Entité").fill("OCP — QA");
+  await page.getByLabel("Fonction").fill("Validation plateforme");
+  await page.getByLabel("Mot de passe", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByLabel("Confirmer le mot de passe").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: /Créer mon compte/ }).click();
+  await expect(page.getByRole("complementary").getByText("PORTAIL ENTITÉ", { exact: true })).toBeVisible();
+
   const createdFirst = await createDemand(page, first);
 
   await createdFirst.row.getByRole("button", { name: `Ouvrir ${createdFirst.reference}` }).click();
   let panel = page.getByRole("dialog", { name: createdFirst.reference });
   await expect(panel.getByText("75 kW", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Besoin confirmé avec l’équipe d’exploitation.", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: /Documents/ }).click();
   await expect(panel.getByText("og.png", { exact: true })).toBeVisible();
   const attachmentDownloadPromise = page.waitForEvent("download");
@@ -140,7 +153,7 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   const createdSecond = await createDemand(page, second);
   await expect(createdSecond.row).toContainText("Soumise");
 
-  await page.getByRole("button", { name: "Catalogue VFD" }).click();
+  await page.getByRole("button", { name: "Solutions VARIATECH" }).click();
   await page.getByRole("button", { name: "690 V" }).click();
   await expect(page.getByRole("button", { name: "Ouvrir la fiche VDX-690-090" })).toBeVisible();
   await page.getByRole("button", { name: "Ouvrir la fiche VDX-690-090" }).click();
@@ -155,9 +168,10 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await panel.getByLabel("Fermer").click();
 
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: "Accès non autorisé" })).toBeVisible();
-  await page.context().addCookies([{ name: "varia_dev_role", value: "admin", domain: "127.0.0.1", path: "/" }]);
-  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Accès administrateur" })).toBeVisible();
+  await page.getByLabel("Adresse administrateur").fill(SUPER_ADMIN_EMAIL);
+  await page.getByLabel("Mot de passe").fill(adminPassword());
+  await page.getByRole("button", { name: "Accéder à l’administration" }).click();
   await expect(page.getByText("CENTRE DE PILOTAGE")).toBeVisible();
   await page.getByRole("button", { name: "Qualification" }).click();
   await page.getByPlaceholder("Rechercher une référence, un tag, une entité…").fill(first.tag);
@@ -170,7 +184,7 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await panel.getByLabel("Solution VARIATECH").selectOption("VDX-690-090");
   await expect(page.getByRole("status")).toContainText(/mise à jour/i);
   await expect(panel.getByLabel("Solution VARIATECH")).toBeEnabled();
-  await panel.getByRole("button", { name: "Valider les spécifications" }).click();
+  await panel.getByLabel("Traitement de la demande").selectOption("Validée");
   await expect(panel.locator(".status")).toContainText("Validée");
   await panel.getByLabel("Fermer").click();
 
@@ -181,16 +195,20 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await page.getByRole("button", { name: "Exporter Excel" }).click();
   const excel = await excelPromise;
   expect(excel.suggestedFilename()).toBe("consolidation-vfd.xlsx");
+  await excel.saveAs("/private/tmp/variatech-consolidation-qa.xlsx");
   expect((await readFile(await excel.path())).subarray(0, 2).toString()).toBe("PK");
   const pdfPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter PDF" }).click();
   const pdf = await pdfPromise;
   expect(pdf.suggestedFilename()).toBe("consolidation-vfd.pdf");
+  await pdf.saveAs("/private/tmp/variatech-consolidation-qa.pdf");
   expect((await readFile(await pdf.path())).subarray(0, 5).toString()).toBe("%PDF-");
 
-  await page.context().addCookies([{ name: "varia_dev_role", value: "entity", domain: "127.0.0.1", path: "/" }]);
-  await page.goto("/portal");
-  await expect(page.getByText("PORTAIL ENTITÉ", { exact: true })).toBeVisible();
+  await page.goto("/login");
+  await page.getByLabel("Adresse professionnelle").fill(entityEmail);
+  await page.getByLabel("Mot de passe").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await expect(page.getByRole("complementary").getByText("PORTAIL ENTITÉ", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mes demandes" }).click();
   await page.getByPlaceholder("Rechercher une référence, un tag, une entité…").fill(first.tag);
   await expect(page.locator("tbody tr").filter({ hasText: first.tag })).toContainText("Validée");
@@ -210,5 +228,6 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await page.goto("/portal");
   await page.getByRole("link", { name: "Se déconnecter" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Choisissez votre espace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Se connecter" })).toBeVisible();
+  expect((await page.context().cookies()).find((cookie) => cookie.name === "varia_session")).toBeUndefined();
 });

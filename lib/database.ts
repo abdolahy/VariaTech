@@ -1,111 +1,72 @@
 import { env } from "cloudflare:workers";
 import { demoCatalogue, demoRequests } from "./demo-data";
+import { hashPassword, hashSessionToken, randomSessionToken, validatePasswordStrength } from "./passwords";
 import type { CatalogueItem, PersistedNewVfdRequest, RequestStatus, SessionUser, VfdRequest } from "./types";
+import type { SignupInput } from "./validation";
 
-let ready: Promise<void> | null = null;
+const ready = new WeakMap<D1Database, Promise<void>>();
 
 function shouldSeedDemoData() {
   const config = env as unknown as { ENVIRONMENT?: string; DEV_SEED_DATA?: string };
   return config.ENVIRONMENT === "development" && config.DEV_SEED_DATA === "true";
 }
 
+function runtimeConfig() {
+  return env as unknown as {
+    ENVIRONMENT?: string;
+    SUPER_ADMIN_PASSWORD?: string;
+  };
+}
+
+const SUPER_ADMIN_EMAIL = "ayoub.louizat@ocpgroup.ma";
+
+async function seedSuperAdmin(db: D1Database) {
+  const config = runtimeConfig();
+  const password = config.SUPER_ADMIN_PASSWORD;
+  if (!password) {
+    if (config.ENVIRONMENT === "production") throw new Error("SUPER_ADMIN_PASSWORD is required in production");
+    return;
+  }
+  const credential = await hashPassword(validatePasswordStrength(password, SUPER_ADMIN_EMAIL));
+  await db.prepare(`INSERT INTO user_accounts (
+    full_name, email, entity, function_title, phone, role,
+    password_hash, password_salt, password_iterations, status
+  ) VALUES (?, ?, ?, ?, '', 'admin', ?, ?, ?, 'active')
+  ON CONFLICT(email) DO UPDATE SET
+    full_name = excluded.full_name,
+    entity = excluded.entity,
+    function_title = excluded.function_title,
+    role = 'admin',
+    password_hash = excluded.password_hash,
+    password_salt = excluded.password_salt,
+    password_iterations = excluded.password_iterations,
+    status = 'active',
+    updated_at = CURRENT_TIMESTAMP`)
+    .bind(
+      "Ayoub Louizat",
+      SUPER_ADMIN_EMAIL,
+      "VARIATECH Solutions",
+      "Super administrateur",
+      credential.hash,
+      credential.salt,
+      credential.iterations,
+    )
+    .run();
+}
+
 export function ensureDatabase(db: D1Database) {
-  if (!ready) ready = initialize(db).catch((error) => {
-    ready = null;
+  const existing = ready.get(db);
+  if (existing) return existing;
+  const initialization = initialize(db).catch((error) => {
+    ready.delete(db);
     throw error;
   });
-  return ready;
+  ready.set(db, initialization);
+  return initialization;
 }
 
 async function initialize(db: D1Database) {
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS vfd_requests (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      reference TEXT NOT NULL UNIQUE,
-      status TEXT NOT NULL DEFAULT 'Soumise',
-      site TEXT NOT NULL,
-      entity TEXT NOT NULL,
-      workshop TEXT NOT NULL DEFAULT '',
-      application TEXT NOT NULL,
-      need_type TEXT NOT NULL,
-      motor_power_kw REAL NOT NULL,
-      nominal_voltage_v REAL NOT NULL,
-      quantity INTEGER NOT NULL DEFAULT 1,
-      criticality TEXT NOT NULL DEFAULT 'Moyenne',
-      desired_date TEXT NOT NULL,
-      requester_email TEXT NOT NULL,
-      submission_id TEXT,
-      assigned_product TEXT,
-      payload TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS catalogue_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      reference TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      power_kw REAL NOT NULL,
-      voltage_v REAL NOT NULL,
-      current_a REAL NOT NULL,
-      status TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS documents (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      request_reference TEXT,
-      object_key TEXT NOT NULL UNIQUE,
-      filename TEXT NOT NULL,
-      content_type TEXT NOT NULL,
-      size INTEGER NOT NULL,
-      uploaded_by TEXT,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS counters (
-      name TEXT PRIMARY KEY,
-      value INTEGER NOT NULL
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS audit_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      actor_id TEXT NOT NULL,
-      actor_email TEXT NOT NULL,
-      action TEXT NOT NULL,
-      target_type TEXT NOT NULL,
-      target_id TEXT NOT NULL,
-      source_ip TEXT NOT NULL,
-      details TEXT NOT NULL DEFAULT '{}',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_vfd_requests_status ON vfd_requests(status)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_vfd_requests_entity_date ON vfd_requests(entity, desired_date)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_vfd_requests_power_voltage ON vfd_requests(motor_power_kw, nominal_voltage_v)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_vfd_requests_requester ON vfd_requests(requester_email)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_documents_request ON documents(request_reference)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_audit_logs_target ON audit_logs(target_type, target_id, created_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON audit_logs(actor_email, created_at)"),
-  ]);
-
-  const documentColumns = await db.prepare("PRAGMA table_info(documents)").all<{ name: string }>();
-  if (!documentColumns.results.some((column) => column.name === "uploaded_by")) {
-    try {
-      await db.prepare("ALTER TABLE documents ADD COLUMN uploaded_by TEXT").run();
-    } catch (error) {
-      const refreshed = await db.prepare("PRAGMA table_info(documents)").all<{ name: string }>();
-      if (!refreshed.results.some((column) => column.name === "uploaded_by")) throw error;
-    }
-  }
-  await db.prepare("CREATE INDEX IF NOT EXISTS idx_documents_uploader ON documents(uploaded_by)").run();
-
-  const requestColumns = await db.prepare("PRAGMA table_info(vfd_requests)").all<{ name: string }>();
-  if (!requestColumns.results.some((column) => column.name === "submission_id")) {
-    try {
-      await db.prepare("ALTER TABLE vfd_requests ADD COLUMN submission_id TEXT").run();
-    } catch (error) {
-      const refreshed = await db.prepare("PRAGMA table_info(vfd_requests)").all<{ name: string }>();
-      if (!refreshed.results.some((column) => column.name === "submission_id")) throw error;
-    }
-  }
-  await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_vfd_requests_submission ON vfd_requests(submission_id) WHERE submission_id IS NOT NULL").run();
+  await seedSuperAdmin(db);
 
   const requestCount = await db.prepare("SELECT COUNT(*) AS count FROM vfd_requests").first<{ count: number }>();
   if (shouldSeedDemoData() && !requestCount?.count) {
@@ -266,6 +227,147 @@ export async function catalogueReferenceExists(db: D1Database, reference: string
   await ensureDatabase(db);
   const row = await db.prepare("SELECT 1 AS found FROM catalogue_items WHERE reference = ?").bind(reference).first<{ found: number }>();
   return Boolean(row?.found);
+}
+
+export type StoredUserAccount = {
+  id: number;
+  fullName: string;
+  email: string;
+  entity: string;
+  role: "entity" | "admin";
+  passwordHash: string;
+  passwordSalt: string;
+  passwordIterations: number;
+};
+
+function rowToUserAccount(row: {
+  id: number;
+  full_name: string;
+  email: string;
+  entity: string;
+  role: string;
+  password_hash: string;
+  password_salt: string;
+  password_iterations: number;
+}): StoredUserAccount {
+  return {
+    id: Number(row.id),
+    fullName: String(row.full_name),
+    email: String(row.email),
+    entity: String(row.entity),
+    role: row.role === "admin" ? "admin" : "entity",
+    passwordHash: String(row.password_hash),
+    passwordSalt: String(row.password_salt),
+    passwordIterations: Number(row.password_iterations),
+  };
+}
+
+export async function findUserAccountByEmail(db: D1Database, email: string) {
+  await ensureDatabase(db);
+  const row = await db.prepare(`SELECT id, full_name, email, entity, role, password_hash, password_salt, password_iterations
+    FROM user_accounts WHERE lower(email) = ? AND status = 'active' LIMIT 1`)
+    .bind(email.toLowerCase())
+    .first<{
+      id: number;
+      full_name: string;
+      email: string;
+      entity: string;
+      role: string;
+      password_hash: string;
+      password_salt: string;
+      password_iterations: number;
+    }>();
+  return row ? rowToUserAccount(row) : null;
+}
+
+export async function registerEntityAccount(db: D1Database, input: SignupInput) {
+  await ensureDatabase(db);
+  const credential = await hashPassword(input.password);
+  const result = await db.prepare(`INSERT INTO user_accounts (
+    full_name, email, entity, function_title, phone, role,
+    password_hash, password_salt, password_iterations, status
+  ) VALUES (?, ?, ?, ?, ?, 'entity', ?, ?, ?, 'active')
+    ON CONFLICT(email) DO NOTHING`)
+    .bind(
+      input.fullName,
+      input.email,
+      input.entity,
+      input.functionTitle,
+      input.phone,
+      credential.hash,
+      credential.salt,
+      credential.iterations,
+    )
+    .run();
+  return Number(result.meta.changes) === 1;
+}
+
+export async function createUserSession(db: D1Database, accountId: number) {
+  await ensureDatabase(db);
+  const token = randomSessionToken();
+  const tokenHash = await hashSessionToken(token);
+  const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1_000).toISOString();
+  await db.batch([
+    db.prepare("DELETE FROM user_sessions WHERE datetime(expires_at) <= CURRENT_TIMESTAMP"),
+    db.prepare("INSERT INTO user_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
+      .bind(tokenHash, accountId, expiresAt),
+  ]);
+  return { token, expiresAt };
+}
+
+export async function resolveUserSession(db: D1Database, token: string): Promise<SessionUser | null> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  await ensureDatabase(db);
+  const tokenHash = await hashSessionToken(token);
+  const row = await db.prepare(`SELECT a.id, a.full_name, a.email, a.entity, a.role
+    FROM user_sessions s
+    JOIN user_accounts a ON a.id = s.account_id
+    WHERE s.token_hash = ? AND datetime(s.expires_at) > CURRENT_TIMESTAMP AND a.status = 'active'
+    LIMIT 1`)
+    .bind(tokenHash)
+    .first<{ id: number; full_name: string; email: string; entity: string; role: string }>();
+  if (!row) return null;
+  return {
+    id: `account:${Number(row.id)}`,
+    name: String(row.full_name),
+    email: String(row.email),
+    entity: String(row.entity),
+    role: row.role === "admin" ? "admin" : "entity",
+    devMode: false,
+  };
+}
+
+export async function revokeUserSession(db: D1Database, token: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+  await ensureDatabase(db);
+  await db.prepare("DELETE FROM user_sessions WHERE token_hash = ?")
+    .bind(await hashSessionToken(token))
+    .run();
+}
+
+export async function consumeRateLimit(
+  db: D1Database,
+  scope: string,
+  identifier: string,
+  limit: number,
+  windowSeconds: number,
+) {
+  await ensureDatabase(db);
+  const fingerprint = new Uint8Array(await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${scope}:${identifier}`),
+  ));
+  const keyHash = [...fingerprint].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const expiry = `-${windowSeconds} seconds`;
+  const row = await db.prepare(`INSERT INTO security_rate_limits (key_hash, window_start, attempts)
+    VALUES (?, CURRENT_TIMESTAMP, 1)
+    ON CONFLICT(key_hash) DO UPDATE SET
+      attempts = CASE WHEN window_start <= datetime('now', ?) THEN 1 ELSE attempts + 1 END,
+      window_start = CASE WHEN window_start <= datetime('now', ?) THEN CURRENT_TIMESTAMP ELSE window_start END
+    RETURNING attempts`)
+    .bind(keyHash, expiry, expiry)
+    .first<{ attempts: number }>();
+  return Number(row?.attempts ?? limit + 1) <= limit;
 }
 
 export async function recordAudit(

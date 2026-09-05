@@ -6,7 +6,7 @@ Ce guide concerne les utilisateurs autorisés à qualifier les demandes et à co
 
 ## 1. Accès administrateur
 
-L’administration est accessible à l’adresse `/admin`. L’identité doit être présente dans la variable sécurisée `VARIATECH_ADMIN_EMAILS`.
+L’administration est accessible à l’adresse `/admin`. Le super-administrateur est `ayoub.louizat@ocpgroup.ma`. Il doit saisir son mot de passe VARIA Drive et, en production, disposer également d’une identité Cloudflare Access valide.
 
 Un compte Entité qui tente d’ouvrir cette adresse reçoit un refus d’accès. Les contrôles d’autorisation sont également appliqués par les API ; ils ne reposent pas uniquement sur l’interface.
 
@@ -50,10 +50,10 @@ Ces champs sont supprimés côté serveur avant toute réponse envoyée à un co
 
 ## 5. Consolidation
 
-La page **Consolidation** regroupe les demandes selon la puissance exacte, la tension et l’application. Elle présente également les volumes par entité.
+La page **Consolidation** regroupe les demandes selon la puissance exacte, la tension et l’application. Elle présente la quantité totale, la puissance cumulée, la première échéance et les entités concernées. Des répartitions complémentaires couvrent la puissance exacte, la tension, l’application, l’entité et le trimestre souhaité. Les indicateurs suivent aussi les nouveaux équipements, les remplacements, les urgences, les validations et les commandes.
 
-- **Exporter Excel** produit un classeur `.xlsx` avec en-têtes, filtres visuels et valeurs numériques.
-- **Exporter PDF** produit une synthèse paginée adaptée au partage.
+- **Exporter Excel** produit un classeur `.xlsx` composé des lignes consolidées actuellement filtrées et d’un onglet de spécifications détaillées.
+- **Exporter PDF** produit la synthèse et son annexe technique sous forme de rapport paginé adapté au partage.
 
 Les exports standards excluent les données confidentielles du fabricant partenaire.
 
@@ -67,9 +67,11 @@ La production s’appuie sur Cloudflare Access et les variables suivantes :
 
 - `CF_ACCESS_TEAM_DOMAIN` : domaine de l’organisation Access ;
 - `CF_ACCESS_AUD` : audience de l’application ;
-- `VARIATECH_ADMIN_EMAILS` : liste des administrateurs ;
-- `ALLOWED_EMAIL_DOMAINS` : domaines autorisés pour les entités ;
+- `SUPER_ADMIN_PASSWORD` : secret Worker du compte `ayoub.louizat@ocpgroup.ma`, jamais stocké dans Git ;
 - `ENTITY_EMAIL_MAP` : correspondance entre email et entité.
+- `ENTITY_DOMAIN_MAP` : rattachement serveur facultatif d’un domaine à une entité ;
+
+Le domaine accepté est fixé à `ocpgroup.ma`. Le compte d’Ayoub est créé ou remis en conformité côté serveur à partir du secret `SUPER_ADMIN_PASSWORD`. La création d’administrateurs supplémentaires nécessite une évolution contrôlée du provisionnement et ne peut pas être déclenchée depuis l’inscription publique.
 
 Après toute modification des accès, vérifier les deux cas : connexion autorisée et accès refusé.
 

@@ -4,6 +4,7 @@ function applySecurityHeaders(response: Response, request: Request) {
   const secured = new Response(response.body, response);
   const url = new URL(request.url);
   secured.headers.set("x-content-type-options", "nosniff");
+  secured.headers.set("x-dns-prefetch-control", "off");
   secured.headers.set("x-frame-options", "DENY");
   secured.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   secured.headers.set("cross-origin-opener-policy", "same-origin");
@@ -22,6 +23,9 @@ function applySecurityHeaders(response: Response, request: Request) {
     secured.headers.set("pragma", "no-cache");
   } else if (url.pathname.startsWith("/_next/static/")) {
     secured.headers.set("cache-control", "public, max-age=31536000, immutable");
+  }
+  if (url.pathname.startsWith("/portal") || url.pathname.startsWith("/admin") || url.pathname.startsWith("/api/")) {
+    secured.headers.set("x-robots-tag", "noindex, nofollow, noarchive");
   }
   secured.headers.delete("x-powered-by");
   return secured;

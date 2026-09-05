@@ -12,7 +12,7 @@ export function StatusBadge({ status, admin = false }: { status: RequestStatus; 
     : ["Validée", "Commande confirmée", "Clôturée"].includes(status)
       ? "success"
       : isNewAdminRequest || status === "Soumise" ? "neutral" : "progress";
-  return <span className={`status ${tone}`}><i />{isNewAdminRequest ? "À traiter" : statusShort[status]}</span>;
+  return <span className={`status ${tone}`}>{isNewAdminRequest ? "À traiter" : statusShort[status]}</span>;
 }
 
 export function RequestTable({ rows, onSelect, compact = false, admin = false }: {

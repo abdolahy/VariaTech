@@ -12,8 +12,8 @@ declare namespace Cloudflare {
     DEV_SEED_DATA?: string;
     CF_ACCESS_TEAM_DOMAIN?: string;
     CF_ACCESS_AUD?: string;
-    VARIATECH_ADMIN_EMAILS?: string;
-    ALLOWED_EMAIL_DOMAINS?: string;
+    SUPER_ADMIN_PASSWORD?: string;
     ENTITY_EMAIL_MAP?: string;
+    ENTITY_DOMAIN_MAP?: string;
   }
 }

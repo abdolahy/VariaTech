@@ -2,13 +2,13 @@
 
 import type { ReactNode } from "react";
 import type { SessionUser } from "../../../../lib/types";
+import { CompanyLogo } from "../../../components/company-logo";
 import type { AdminView, EntityView, Portal, View } from "../types";
 
 export function Logo() {
   return (
-    <div className="brand industrial-brand">
-      <span className="industrial-brand-mark" aria-hidden="true">VD</span>
-      <span><strong>VARIA</strong><b>DRIVE</b></span>
+    <div className="brand company-portal-brand">
+      <CompanyLogo priority />
     </div>
   );
 }
@@ -41,15 +41,16 @@ export function Sidebar({ portal, view, user, onView, onNew }: {
   onView: (view: View) => void;
   onNew: () => void;
 }) {
-  // Catalogue and consolidation views remain implemented but are hidden from
-  // navigation for the current review version.
   const entityNav: { key: EntityView; index: string; label: string }[] = [
     { key: "dashboard", index: "01", label: "Vue d’ensemble" },
     { key: "requests", index: "02", label: "Mes demandes" },
+    { key: "catalogue", index: "03", label: "Solutions VARIATECH" },
   ];
   const adminNav: { key: AdminView; index: string; label: string }[] = [
     { key: "pilotage", index: "01", label: "Pilotage" },
     { key: "qualification", index: "02", label: "Qualification" },
+    { key: "consolidation", index: "03", label: "Consolidation" },
+    { key: "catalogue", index: "04", label: "Référentiel" },
   ];
   const nav = portal === "entity" ? entityNav : adminNav;
 
@@ -57,7 +58,7 @@ export function Sidebar({ portal, view, user, onView, onNew }: {
     <aside className="sidebar">
       <div className="sidebar-top">
         <Logo />
-        <span className="solution-label">VARIATECH SOLUTIONS</span>
+        <span className="solution-label">ENGINEERED FOR INDUSTRY</span>
         <span className="workspace-label">{portal === "entity" ? "PORTAIL ENTITÉ" : "ADMINISTRATION"}</span>
       </div>
       {portal === "entity" && <button className="primary sidebar-cta" onClick={onNew}><span>＋</span> Nouvelle demande</button>}
@@ -74,7 +75,6 @@ export function Sidebar({ portal, view, user, onView, onNew }: {
         <div className="user-card">
           <div className="avatar">{user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>
           <div><strong>{user.name}</strong><small>{user.entity}</small></div>
-          <span className="session-dot" title="Session active" />
         </div>
       </div>
     </aside>
@@ -99,10 +99,13 @@ export function MobileNav({ portal, view, onView }: { portal: Portal; view: View
     ? [
       { key: "dashboard", index: "01", label: "Accueil" },
       { key: "requests", index: "02", label: "Demandes" },
+      { key: "catalogue", index: "03", label: "Catalogue" },
     ]
     : [
       { key: "pilotage", index: "01", label: "Pilotage" },
       { key: "qualification", index: "02", label: "Demandes" },
+      { key: "consolidation", index: "03", label: "Volumes" },
+      { key: "catalogue", index: "04", label: "Référentiel" },
     ];
   return (
     <nav className={`mobile-nav ${portal}`} aria-label="Navigation mobile">

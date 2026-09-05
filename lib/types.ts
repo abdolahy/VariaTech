@@ -64,6 +64,11 @@ export type VfdRequest = {
   commissioning: boolean;
   training: boolean;
   spareParts: boolean;
+  needComment?: string;
+  motorComment?: string;
+  vfdComment?: string;
+  commandComment?: string;
+  installationComment?: string;
   comments: string;
   options: string[];
   attachments: string[];

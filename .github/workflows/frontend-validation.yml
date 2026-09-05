@@ -3,7 +3,7 @@ name: Frontend validation
 on:
   push:
     branches:
-      - refactor/frontend-modularization
+      - main
   pull_request:
     branches:
       - main
@@ -27,3 +27,9 @@ jobs:
         run: npm run typecheck
       - name: Build and unit tests
         run: npm test
+      - name: Install browser runtime
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end security and workflow tests
+        run: npm run test:e2e
+      - name: Production dependency audit
+        run: npm audit --omit=dev

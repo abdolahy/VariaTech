@@ -7,7 +7,7 @@ import { SectionTitle } from "./app-shell";
 
 export function StatusProduct({ status }: { status: CatalogueItem["status"] }) {
   const tone = status === "Disponible" ? "available" : status === "En qualification" ? "qualifying" : "on-demand";
-  return <span className={`product-status ${tone}`}><i />{status}</span>;
+  return <span className={`product-status ${tone}`}>{status}</span>;
 }
 
 export function CatalogueView({ items, admin, onSelect }: {
@@ -37,7 +37,7 @@ export function CatalogueView({ items, admin, onSelect }: {
       </div>
       <div className="catalogue-grid">{filtered.map((item) => (
         <button type="button" className="product-card" key={item.id} onClick={() => onSelect(item)} aria-label={`Ouvrir la fiche ${item.reference}`}>
-          <div className="product-visual"><span className="product-series">{item.name.includes("Compact") ? "C" : item.name.includes("Heavy") ? "H" : "P"}</span><div className="drive-unit"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div><i /><i /><i /></div><StatusProduct status={item.status} /></div>
+          <div className="product-visual"><span className="product-series">{item.name.includes("Compact") ? "C" : item.name.includes("Heavy") ? "H" : "P"}</span><div className="drive-unit"><b>VARIA</b><small>DRIVE</small><div>{item.voltageV}V</div></div><StatusProduct status={item.status} /></div>
           <div className="product-body"><span className="product-ref">{item.reference}</span><h2>{item.name}</h2><div className="product-specs"><div><small>Puissance</small><strong>{formatNumber(item.powerKw, 1)} kW</strong></div><div><small>Tension</small><strong>{item.voltageV} V</strong></div><div><small>Courant</small><strong>{item.currentA} A</strong></div><div><small>Protection</small><strong>{item.ipRating}</strong></div></div><div className="tags">{item.protocols.slice(0, 2).map((protocol) => <span key={protocol}>{protocol}</span>)}</div><span className="product-link">Voir la fiche complète <span>→</span></span></div>
         </button>
       ))}</div>

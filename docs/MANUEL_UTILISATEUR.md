@@ -2,18 +2,22 @@
 
 Ce manuel décrit le parcours destiné aux entités de Jorf Lasfar : connexion, création d’une demande VFD, consultation du catalogue et suivi du traitement.
 
-![Page de connexion VARIA Drive](previews/connexion.png)
+![Page de connexion VARIA Drive](previews/connexion-entite.png)
 
 ## 1. Accéder au portail
 
 1. Ouvrir l’adresse de VARIA Drive communiquée par VARIATECH.
-2. Sélectionner **Portail entité**.
-3. S’identifier avec le compte professionnel autorisé.
+2. Sélectionner **Se connecter**.
+3. Saisir l’adresse professionnelle et le mot de passe VARIA Drive.
 4. Vérifier que le nom et l’entité affichés dans le menu correspondent au demandeur.
+
+Si aucun compte VARIA Drive n’existe encore, sélectionner **Créer un compte**. L’inscription accepte uniquement une adresse se terminant exactement par `@ocpgroup.ma`, demande un mot de passe robuste et crée immédiatement le compte. Le mot de passe n’est jamais conservé en clair : seul son dérivé cryptographique avec sel aléatoire est stocké.
 
 L’adresse directe du portail est `/portal`. Un compte VARIATECH administrateur doit utiliser `/admin`.
 
 ## 2. Comprendre la page d’accueil
+
+Avant la connexion, la page publique présente le positionnement industriel de VARIATECH, le jalon du prototype 5 kW et le parcours de déclaration. Le catalogue exploratoire dispose de sa propre page `/catalogue`, accessible depuis l’en-tête et le héros. Les informations confidentielles des partenaires n’y apparaissent pas.
 
 ![Vue d’ensemble du portail Entité](previews/portail-entite.png)
 
@@ -30,6 +34,8 @@ Les valeurs de puissance sont celles saisies par les demandeurs. Aucun palier de
 ## 3. Créer une demande VFD
 
 Cliquer sur **Nouvelle demande** puis compléter les cinq étapes.
+
+Chaque étape comprend un champ **Commentaire** facultatif. Utiliser ce champ pour conserver l’explication au même endroit que les données concernées ; les cinq commentaires sont ensuite visibles dans la fiche de qualification et dans les exports. Le champ **Commentaires complémentaires** de la dernière étape reste réservé à une synthèse générale.
 
 ### Étape 1 — Besoin
 

@@ -113,7 +113,7 @@ export function VariatechApp({ requiredRole }: { requiredRole: UserRole }) {
   if (fatalError || !session) return <AccessScreen error={fatalError ?? { message: "Session indisponible.", status: 500 }} />;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell portal-${portal}`}>
       <Sidebar portal={portal} view={view} user={session} onView={navigate} onNew={() => setFormOpen(true)} />
       <main className="main-area">
         <Topbar portal={portal} user={session} onNew={() => setFormOpen(true)} />

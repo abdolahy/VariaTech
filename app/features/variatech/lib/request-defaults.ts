@@ -54,6 +54,11 @@ export const blankRequest: NewVfdRequest = {
   commissioning: true,
   training: false,
   spareParts: true,
+  needComment: "",
+  motorComment: "",
+  vfdComment: "",
+  commandComment: "",
+  installationComment: "",
   comments: "Remplacement planifié lors du prochain arrêt. Installation existante à conserver autant que possible.",
   options: [
     "Bypass",

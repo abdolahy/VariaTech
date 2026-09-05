@@ -13,7 +13,7 @@ function VoltageDonut({ requests }: { requests: VfdRequest[] }) {
   }, {});
   const entries = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((sum, [, value]) => sum + value, 0);
-  const palette = ["#176558", "#d0a34c", "#5e7fa8", "#8a6da8", "#a5634a"];
+  const palette = ["#073f73", "#49b526", "#1f7aaa", "#75c757", "#7b91aa"];
   const segments = entries.map(([, value], index) => {
     const start = total ? (entries.slice(0, index).reduce((sum, [, entryValue]) => sum + entryValue, 0) / total) * 360 : 0;
     const end = start + (total ? (value / total) * 360 : 0);
@@ -37,9 +37,9 @@ export function AdminDashboard({ requests, onSelect, onViewAll }: {
   const totalPower = requests.reduce((sum, item) => sum + item.motorPowerKw * item.quantity, 0);
   const urgent = requests.filter((item) => ["Haute", "Critique"].includes(item.criticality)).length;
   const pipeline = [
-    ["À vérifier", requests.filter((item) => ["Brouillon", "Soumise", "En vérification"].includes(item.status)).length, "#d99126"],
-    ["À qualifier", requests.filter((item) => ["Complément requis", "Qualification technique", "Solution proposée"].includes(item.status)).length, "#348b7a"],
-    ["Validées +", requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length, "#1a6a59"],
+    ["À vérifier", requests.filter((item) => ["Brouillon", "Soumise", "En vérification"].includes(item.status)).length, "#1f7aaa"],
+    ["À qualifier", requests.filter((item) => ["Complément requis", "Qualification technique", "Solution proposée"].includes(item.status)).length, "#49b526"],
+    ["Validées +", requests.filter((item) => ["Validée", "Offre préparée", "Commande confirmée", "Clôturée"].includes(item.status)).length, "#073f73"],
   ] as const;
 
   return (

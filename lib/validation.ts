@@ -1,4 +1,5 @@
-import { ApiError } from "./auth";
+import { ApiError } from "./errors";
+import { validatePasswordStrength } from "./passwords";
 import type { NewVfdRequest, RequestStatus } from "./types";
 import { REQUEST_STATUSES } from "./types";
 
@@ -31,12 +32,19 @@ function text(input: UnknownRecord, key: string, options: { required?: boolean; 
   const value = typeof input[key] === "string" ? input[key].trim() : options.fallback ?? "";
   if (options.required && !value) throw new ApiError(400, "VALIDATION_ERROR", `Le champ « ${key} » est obligatoire.`);
   if (value.length > (options.max ?? 160)) throw new ApiError(400, "VALIDATION_ERROR", `Le champ « ${key} » est trop long.`);
+  const hasDisallowedControl = [...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 9 || code === 11 || code === 12 || (code > 13 && code < 32) || code === 127;
+  });
+  if (hasDisallowedControl) {
+    throw new ApiError(400, "VALIDATION_ERROR", `Le champ « ${key} » contient des caractères non autorisés.`);
+  }
   return value;
 }
 
 function finiteNumber(input: UnknownRecord, key: string, min: number, max: number, fallback?: number) {
-  const raw = input[key] ?? fallback;
-  const value = typeof raw === "number" ? raw : Number(raw);
+  const raw = input[key] === undefined ? fallback : input[key];
+  const value = typeof raw === "number" ? raw : Number.NaN;
   if (!Number.isFinite(value) || value < min || value > max) {
     throw new ApiError(400, "VALIDATION_ERROR", `La valeur « ${key} » doit être comprise entre ${min} et ${max}.`);
   }
@@ -51,7 +59,9 @@ function integer(input: UnknownRecord, key: string, min: number, max: number, fa
 
 function boolean(input: UnknownRecord, key: string, fallback = false) {
   const value = input[key];
-  return typeof value === "boolean" ? value : fallback;
+  if (value === undefined) return fallback;
+  if (typeof value !== "boolean") throw new ApiError(400, "VALIDATION_ERROR", `La valeur « ${key} » doit être un booléen.`);
+  return value;
 }
 
 function choice(input: UnknownRecord, key: string, allowed: Set<string>, fallback?: string) {
@@ -84,12 +94,57 @@ function idList(input: UnknownRecord, key: string, maxItems: number) {
   return ids;
 }
 
+function isoCalendarDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export type SignupInput = {
+  fullName: string;
+  email: string;
+  entity: string;
+  functionTitle: string;
+  phone: string;
+  password: string;
+};
+
+export function validateSignup(value: unknown): SignupInput {
+  const input = record(value);
+  const email = text(input, "email", { required: true, max: 254 }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, "VALIDATION_ERROR", "L’adresse email est invalide.");
+  const phone = text(input, "phone", { max: 32 });
+  if (phone && !/^[+()\d .-]{6,32}$/.test(phone)) throw new ApiError(400, "VALIDATION_ERROR", "Le numéro de téléphone est invalide.");
+  return {
+    fullName: text(input, "fullName", { required: true, max: 140 }),
+    email,
+    entity: text(input, "entity", { required: true, max: 140 }),
+    functionTitle: text(input, "functionTitle", { max: 140 }),
+    phone,
+    password: validatePasswordStrength(input.password, email),
+  };
+}
+
+export function validateLogin(value: unknown) {
+  const input = record(value);
+  const email = text(input, "email", { required: true, max: 254 }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, "VALIDATION_ERROR", "L’adresse email est invalide.");
+  if (typeof input.password !== "string" || !input.password || input.password.length > 128) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Le mot de passe est obligatoire.");
+  }
+  return { email, password: input.password.normalize("NFKC") };
+}
+
 export function validateNewRequest(value: unknown): NewVfdRequest {
   const input = record(value);
   const email = text(input, "email", { required: true, max: 254 }).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, "VALIDATION_ERROR", "L’adresse email est invalide.");
   const desiredDate = text(input, "desiredDate", { required: true, max: 10 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(desiredDate) || Number.isNaN(Date.parse(`${desiredDate}T00:00:00Z`))) {
+  if (!isoCalendarDate(desiredDate)) {
     throw new ApiError(400, "VALIDATION_ERROR", "La date souhaitée est invalide.");
   }
   if (desiredDate < new Date().toISOString().slice(0, 10)) {
@@ -158,6 +213,11 @@ export function validateNewRequest(value: unknown): NewVfdRequest {
     commissioning: boolean(input, "commissioning"),
     training: boolean(input, "training"),
     spareParts: boolean(input, "spareParts"),
+    needComment: text(input, "needComment", { max: 1_500 }),
+    motorComment: text(input, "motorComment", { max: 1_500 }),
+    vfdComment: text(input, "vfdComment", { max: 1_500 }),
+    commandComment: text(input, "commandComment", { max: 1_500 }),
+    installationComment: text(input, "installationComment", { max: 1_500 }),
     comments: text(input, "comments", { max: 4_000 }),
     options,
     documentIds,

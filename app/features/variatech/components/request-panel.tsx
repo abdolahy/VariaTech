@@ -28,7 +28,7 @@ function yesNo(value?: boolean) {
   return value ? "Oui" : "Non";
 }
 
-export function RequestPanel({ item, admin, onClose, onUpdate }: {
+export function RequestPanel({ item, admin, catalogue, onClose, onUpdate }: {
   item: VfdRequest;
   admin: boolean;
   catalogue: CatalogueItem[];
@@ -53,6 +53,7 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
   }
 
   const hiddenCurrentStatus = !adminWorkflowStatuses.includes(item.status);
+  const assignedProduct = catalogue.find((product) => product.reference === item.assignedProduct);
 
   return (
     <div className="modal-backdrop panel-backdrop" role="dialog" aria-modal="true" aria-labelledby="request-panel-title">
@@ -63,6 +64,19 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
         <div className="detail-tabs"><button className={tab === "technical" ? "active" : ""} onClick={() => setTab("technical")}>Spécifications</button><button className={tab === "documents" ? "active" : ""} onClick={() => setTab("documents")}>Documents <span>{item.attachments.length}</span></button><button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Historique</button></div>
         <div className="detail-content">
           {tab === "technical" && <>
+            {admin && <section className="partner-box" aria-label="Qualification VARIATECH">
+              <div className="partner-title"><span>INTERNE</span><h3>Données partenaire industriel</h3></div>
+              <label className="solution-field"><span>Solution VARIATECH</span><select aria-label="Solution VARIATECH" value={item.assignedProduct ?? ""} disabled={updating} onChange={(event) => applyUpdate(item.status, event.target.value)}><option value="">À définir</option>{catalogue.map((product) => <option key={product.reference} value={product.reference}>{product.reference} — {formatNumber(product.powerKw, 2)} kW / {formatNumber(product.voltageV)} V</option>)}</select></label>
+              {assignedProduct && <div className="partner-grid">
+                <Detail label="Référence partenaire" value={assignedProduct.partnerReference ?? "À définir"} />
+                <Detail label="Modèle équivalent" value={assignedProduct.partnerModel ?? "À définir"} />
+                <Detail label="Coût d’achat" value={assignedProduct.purchaseCost === undefined ? "À définir" : `${formatNumber(assignedProduct.purchaseCost, 2)} MAD`} />
+                <Detail label="Délai fournisseur" value={assignedProduct.supplierLeadTime ?? "À confirmer"} />
+                <Detail label="Garantie" value={assignedProduct.warranty ?? "À confirmer"} />
+                <Detail label="Niveau d’intégration" value={assignedProduct.integrationLevel ?? "À définir"} />
+                <Detail label="Pièces de rechange" value={assignedProduct.spareAvailability ?? "À confirmer"} wide />
+              </div>}
+            </section>}
             <DetailSection title="Identification du besoin">
               <Detail label="Site" value={item.site} />
               <Detail label="Entité" value={item.entity} />
@@ -74,6 +88,7 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
               <Detail label="Désignation" value={item.equipmentName} />
               <Detail label="Application" value={item.application} />
               <Detail label="Nature du besoin" value={item.needType} />
+              <Detail label="Commentaire de l’étape" value={item.needComment || "Aucun commentaire"} wide />
             </DetailSection>
 
             <DetailSection title="Caractéristiques du moteur">
@@ -84,6 +99,7 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
               <Detail label="Vitesse nominale" value={`${item.speedRpm} tr/min`} />
               <Detail label="Type de moteur" value={item.motorType} />
               <Detail label="Nombre de moteurs" value={String(item.motorCount)} />
+              <Detail label="Commentaire de l’étape" value={item.motorComment || "Aucun commentaire"} wide />
             </DetailSection>
 
             <DetailSection title="Spécifications électriques du VFD">
@@ -96,6 +112,7 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
               <Detail label="Régime de neutre" value={item.neutralSystem || "Non renseigné"} />
               <Detail label="Longueur câble moteur" value={`${formatNumber(item.motorCableLengthM ?? 0, 1)} m`} />
               <Detail label="Options / filtres" value={item.options.join(" · ") || "Aucun"} wide />
+              <Detail label="Commentaire de l’étape" value={item.vfdComment || "Aucun commentaire"} wide />
             </DetailSection>
 
             <DetailSection title="Commande & communication">
@@ -103,6 +120,7 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
               <Detail label="Commande" value={item.commandLocation} />
               <Detail label="Protocole" value={item.protocol} />
               <Detail label="DCS / automate" value={item.dcsController || "Non renseigné"} />
+              <Detail label="Commentaire de l’étape" value={item.commandComment || "Aucun commentaire"} wide />
             </DetailSection>
 
             <DetailSection title="Installation & exploitation">
@@ -121,7 +139,8 @@ export function RequestPanel({ item, admin, onClose, onUpdate }: {
               <Detail label="Mise en service" value={yesNo(item.commissioning)} />
               <Detail label="Formation" value={yesNo(item.training)} />
               <Detail label="Pièces de rechange" value={yesNo(item.spareParts)} />
-              <Detail label="Commentaires" value={item.comments || "Aucun commentaire"} wide />
+              <Detail label="Commentaire de l’étape" value={item.installationComment || "Aucun commentaire"} wide />
+              <Detail label="Commentaire général" value={item.comments || "Aucun commentaire"} wide />
             </DetailSection>
           </>}
           {tab === "documents" && <div className="document-list">{item.attachments.map((file) => <div key={file}><span>{file.toLowerCase().endsWith(".pdf") ? "PDF" : "IMG"}</span><div><strong>{file}</strong><small>Pièce sécurisée rattachée à la demande</small></div><a className="document-download" href={`/api/uploads?reference=${encodeURIComponent(item.reference)}&filename=${encodeURIComponent(file)}`} download>Télécharger</a></div>)}</div>}

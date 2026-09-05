@@ -23,6 +23,16 @@ The frontend is organized by feature rather than around a single application com
 - `components/request-panel.tsx` — request details and qualification
 - `components/product-panel.tsx` — catalogue product details
 
+## Public and authentication surfaces
+
+- `app/components/company-logo.tsx` — shared, unmodified VARIATECH brand asset
+- `app/components/landing-page.tsx` — public product landing page
+- `app/components/public-catalogue.tsx` — client-side public catalogue exploration over server-sanitized data
+- `app/catalogue/page.tsx` — dedicated public catalogue route; partner fields are removed server-side before serialization
+- `app/components/sign-in-screen.tsx` — enterprise identity entry point
+- `app/components/entity-signup-screen.tsx` — enterprise account signup with strong-password guidance
+- `app/api/signup/route.ts` — exact-domain account creation and salted password derivation endpoint
+
 ## UI rule
 
 The Entity portal exposes one primary request-creation CTA on desktop: the sidebar action. On mobile, the same action is available from the compact top bar because the desktop sidebar is not the main navigation surface.

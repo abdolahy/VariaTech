@@ -2,9 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
-import "./frontend-cleanup.css";
-import "./industrial-redesign.css";
-import "./industrial-shell.css";
 import "./landing-auth.css";
 
 const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
@@ -27,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { themeColor: "#102b27", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#052d57", colorScheme: "light" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="fr"><body className={`${sans.variable} ${mono.variable}`}>{children}</body></html>;
