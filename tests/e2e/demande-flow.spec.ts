@@ -113,9 +113,9 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   };
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Du besoin moteur/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Le bon variateur/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /VARIATECH Solutions/ }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /Explorer les solutions/ })).toHaveAttribute("href", "/catalogue");
+  await expect(page.getByRole("link", { name: /Explorer les solutions/ }).first()).toHaveAttribute("href", "/catalogue");
   await expect(page.getByRole("link", { name: /Créer un compte/ }).first()).toHaveAttribute("href", "/signup");
   await expect(page.getByRole("link", { name: /Se connecter/ }).first()).toHaveAttribute("href", "/login");
 

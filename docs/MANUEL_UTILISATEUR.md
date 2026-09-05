@@ -17,7 +17,7 @@ L’adresse directe du portail est `/portal`. Un compte VARIATECH administrateur
 
 ## 2. Comprendre la page d’accueil
 
-Avant la connexion, la page publique présente le positionnement industriel de VARIATECH, le jalon du prototype 5 kW et le parcours de déclaration. Le catalogue exploratoire dispose de sa propre page `/catalogue`, accessible depuis l’en-tête et le héros. Les informations confidentielles des partenaires n’y apparaissent pas.
+Avant la connexion, la page publique présente VARIA Drive, le catalogue et le parcours de déclaration d’un besoin VFD. Le catalogue exploratoire dispose de sa propre page `/catalogue`, accessible depuis l’en-tête et le héros. Les informations confidentielles des partenaires n’y apparaissent pas.
 
 ![Vue d’ensemble du portail Entité](previews/portail-entite.png)
 
