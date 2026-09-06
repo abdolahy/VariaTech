@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import { apiFailure, json, readJson } from "../../../lib/api";
 import {
   ApiError,
@@ -6,10 +5,8 @@ import {
   assertMutationRequest,
   authenticate,
   clientAddress,
-  isDevelopmentBypassEnabled,
   SESSION_COOKIE,
   sessionTokenFromRequest,
-  verifyEnterpriseIdentity,
 } from "../../../lib/auth";
 import {
   consumeRateLimit,
@@ -42,23 +39,16 @@ export async function POST(request: Request) {
   try {
     assertMutationRequest(request);
     const input = validateLogin(await readJson(request, 4_000));
-    const developmentBypass = isDevelopmentBypassEnabled();
     const sourceIp = clientAddress(request);
-    if (!developmentBypass) {
-      const [ipAllowed, accountAllowed] = await Promise.all([
-        consumeRateLimit(env.DB, "login-ip", sourceIp, 20, 900),
-        consumeRateLimit(env.DB, "login-account", input.email, 10, 900),
-      ]);
-      if (!ipAllowed || !accountAllowed) {
-        throw new ApiError(429, "RATE_LIMITED", "Trop de tentatives de connexion. Réessayez dans 15 minutes.", { "retry-after": "900" });
-      }
-      const identity = await verifyEnterpriseIdentity(request);
-      if (identity.email !== input.email) {
-        throw new ApiError(403, "IDENTITY_MISMATCH", "L’adresse saisie doit correspondre à votre identité d’entreprise.");
-      }
+    const [ipAllowed, accountAllowed] = await Promise.all([
+      consumeRateLimit("login-ip", sourceIp, 20, 900),
+      consumeRateLimit("login-account", input.email, 10, 900),
+    ]);
+    if (!ipAllowed || !accountAllowed) {
+      throw new ApiError(429, "RATE_LIMITED", "Trop de tentatives de connexion. Réessayez dans 15 minutes.", { "retry-after": "900" });
     }
 
-    const account = await findUserAccountByEmail(env.DB, input.email);
+    const account = await findUserAccountByEmail(input.email);
     const passwordValid = await verifyPassword(
       input.password,
       account?.passwordSalt ?? DUMMY_SALT,
@@ -71,8 +61,8 @@ export async function POST(request: Request) {
     assertAllowedEmailDomain(account.email);
 
     const previousToken = sessionTokenFromRequest(request);
-    if (previousToken) await revokeUserSession(env.DB, previousToken);
-    const session = await createUserSession(env.DB, account.id);
+    if (previousToken) await revokeUserSession(previousToken);
+    const session = await createUserSession(account.id);
     const response = json({
       user: {
         id: `account:${account.id}`,

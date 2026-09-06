@@ -1,7 +1,7 @@
-import { env } from "cloudflare:workers";
+import { getStore } from "@netlify/blobs";
 import { apiFailure, json, readJson } from "../../../lib/api";
 import { ApiError, assertMutationRequest, authenticate, clientAddress } from "../../../lib/auth";
-import { ensureDatabase, recordAudit } from "../../../lib/database";
+import { database, ensureDatabase, recordAudit } from "../../../lib/database";
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const formats = {
@@ -20,6 +20,10 @@ function extensionOf(filename: string): Extension | null {
   return extension in formats ? extension as Extension : null;
 }
 
+function fileStore() {
+  return getStore("varia-drive-files");
+}
+
 export async function GET(request: Request) {
   const requestId = crypto.randomUUID();
   try {
@@ -31,30 +35,32 @@ export async function GET(request: Request) {
       throw new ApiError(400, "INVALID_DOCUMENT_REFERENCE", "La référence du document est invalide.");
     }
 
-    await ensureDatabase(env.DB);
-    const statement = user.role === "admin"
-      ? env.DB.prepare(`SELECT d.id, d.object_key, d.filename, d.content_type
+    await ensureDatabase();
+    const sql = database();
+    const rows = user.role === "admin"
+      ? await sql`SELECT d.id, d.object_key, d.filename, d.content_type, d.size
           FROM documents d
-          WHERE d.request_reference = ? AND d.filename = ?`).bind(reference, filename)
-      : env.DB.prepare(`SELECT d.id, d.object_key, d.filename, d.content_type
+          WHERE d.request_reference = ${reference} AND d.filename = ${filename}
+          LIMIT 1`
+      : await sql`SELECT d.id, d.object_key, d.filename, d.content_type, d.size
           FROM documents d
           JOIN vfd_requests r ON r.reference = d.request_reference
-          WHERE d.request_reference = ? AND d.filename = ?
-            AND (lower(r.requester_email) = ? OR r.entity = ?)`)
-        .bind(reference, filename, user.email.toLowerCase(), user.entity);
-    const document = await statement.first<{ id: number; object_key: string; filename: string; content_type: string }>();
+          WHERE d.request_reference = ${reference} AND d.filename = ${filename}
+            AND (lower(r.requester_email) = ${user.email.toLowerCase()} OR r.entity = ${user.entity})
+          LIMIT 1`;
+    const document = rows[0];
     if (!document) throw new ApiError(404, "DOCUMENT_NOT_FOUND", "Ce document est introuvable ou non autorisé.");
 
-    const stored = await env.FILES.get(document.object_key);
+    const stored = await fileStore().get(String(document.object_key), { type: "arrayBuffer", consistency: "strong" });
     if (!stored) throw new ApiError(404, "DOCUMENT_CONTENT_NOT_FOUND", "Le contenu de ce document est indisponible.");
-    await recordAudit(env.DB, user, "document.downloaded", "document", String(document.id), clientAddress(request), { reference });
+    await recordAudit(user, "document.downloaded", "document", String(document.id), clientAddress(request), { reference });
 
-    return new Response(stored.body, {
+    return new Response(stored, {
       status: 200,
       headers: {
-        "content-type": document.content_type,
-        "content-length": String(stored.size),
-        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(document.filename)}`,
+        "content-type": String(document.content_type),
+        "content-length": String(document.size),
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(String(document.filename))}`,
         "cache-control": "private, no-store, max-age=0",
         "x-content-type-options": "nosniff",
         "x-request-id": requestId,
@@ -93,21 +99,24 @@ export async function POST(request: Request) {
 
     const date = new Date().toISOString().slice(0, 10);
     storedKey = `vfd/${date}/${crypto.randomUUID()}${extension}`;
-    await env.FILES.put(storedKey, file.stream(), {
-      httpMetadata: { contentType: format.mime, contentDisposition: "attachment" },
-      customMetadata: { uploadedBy: user.email },
+    await fileStore().set(storedKey, file, {
+      metadata: { contentType: format.mime, filename: file.name, uploadedBy: user.email },
+      onlyIfNew: true,
     });
-    await ensureDatabase(env.DB);
-    const row = await env.DB.prepare("INSERT INTO documents (object_key, filename, content_type, size, uploaded_by) VALUES (?, ?, ?, ?, ?) RETURNING id")
-      .bind(storedKey, file.name, format.mime, file.size, user.email).first<{ id: number }>();
+    await ensureDatabase();
+    const [row] = await database()`INSERT INTO documents (
+      object_key, filename, content_type, size, uploaded_by
+    ) VALUES (
+      ${storedKey}, ${file.name}, ${format.mime}, ${file.size}, ${user.email}
+    ) RETURNING id`;
     if (!row) throw new Error("Document metadata insert failed");
-    await recordAudit(env.DB, user, "document.uploaded", "document", String(row.id), clientAddress(request), {
+    await recordAudit(user, "document.uploaded", "document", String(row.id), clientAddress(request), {
       contentType: format.mime,
       size: file.size,
     });
-    return json({ document: { id: row.id, filename: file.name, size: file.size }, requestId }, { status: 201 });
+    return json({ document: { id: Number(row.id), filename: file.name, size: file.size }, requestId }, { status: 201 });
   } catch (error) {
-    if (storedKey) await env.FILES.delete(storedKey).catch(() => undefined);
+    if (storedKey) await fileStore().delete(storedKey).catch(() => undefined);
     return apiFailure(error, requestId);
   }
 }
@@ -125,17 +134,16 @@ export async function DELETE(request: Request) {
     if (ids.some((id) => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== ids.length) {
       throw new ApiError(400, "INVALID_DOCUMENTS", "La liste de documents est invalide.");
     }
-    await ensureDatabase(env.DB);
-    const placeholders = ids.map(() => "?").join(", ");
-    const { results } = await env.DB.prepare(`SELECT id, object_key FROM documents
-      WHERE id IN (${placeholders}) AND lower(uploaded_by) = ? AND request_reference IS NULL`)
-      .bind(...ids, user.email.toLowerCase()).all<{ id: number; object_key: string }>();
-    if (!results.length) return json({ deleted: 0, requestId });
-    await Promise.all(results.map((document) => env.FILES.delete(document.object_key)));
-    const ownedIds = results.map((document) => Number(document.id));
-    const ownedPlaceholders = ownedIds.map(() => "?").join(", ");
-    await env.DB.prepare(`DELETE FROM documents WHERE id IN (${ownedPlaceholders}) AND request_reference IS NULL`).bind(...ownedIds).run();
-    await recordAudit(env.DB, user, "document.discarded", "document", ownedIds.join(","), clientAddress(request), { count: ownedIds.length });
+    await ensureDatabase();
+    const sql = database();
+    const rows = await sql`SELECT id, object_key FROM documents
+      WHERE id IN ${sql(ids)} AND lower(uploaded_by) = ${user.email.toLowerCase()}
+        AND request_reference IS NULL`;
+    if (!rows.length) return json({ deleted: 0, requestId });
+    await Promise.all(rows.map((document) => fileStore().delete(String(document.object_key))));
+    const ownedIds = rows.map((document) => Number(document.id));
+    await sql`DELETE FROM documents WHERE id IN ${sql(ownedIds)} AND request_reference IS NULL`;
+    await recordAudit(user, "document.discarded", "document", ownedIds.join(","), clientAddress(request), { count: ownedIds.length });
     return json({ deleted: ownedIds.length, requestId });
   } catch (error) {
     return apiFailure(error, requestId);

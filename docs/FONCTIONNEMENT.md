@@ -37,7 +37,7 @@ Inscription / connexion d’entreprise
 
 ## Séparation des rôles
 
-En production, l’identité d’entreprise est d’abord validée à partir du jeton Cloudflare Access. L’utilisateur doit ensuite fournir le mot de passe de son compte VARIA Drive. Le rôle est déterminé côté serveur :
+En production, l’utilisateur fournit le mot de passe de son compte VARIA Drive. Le rôle est déterminé côté serveur :
 
 - l’adresse `ayoub.louizat@ocpgroup.ma` reçoit le rôle `admin` et son compte est provisionné côté serveur ;
 - les comptes `@ocpgroup.ma` inscrits reçoivent le rôle `entity` et leur entité provient d’une correspondance serveur ;
@@ -47,10 +47,10 @@ Un demandeur reçoit uniquement les demandes de son entité et une version publi
 
 ## Données et fichiers
 
-- Cloudflare D1 stocke les comptes, demandes, limites de débit, catalogue, compteurs, métadonnées de documents et journaux d’audit.
-- Cloudflare R2 stocke les photos et fichiers PDF.
+- Netlify Database stocke les comptes, demandes, limites de débit, catalogue, compteurs, métadonnées de documents et journaux d’audit.
+- Netlify Blobs stocke les photos et fichiers PDF.
 - Un document est d’abord téléversé, puis rattaché à la demande lors de sa création.
-- Le téléchargement vérifie la session, la demande et l’entité avant de lire le contenu R2.
+- Le téléchargement vérifie la session, la demande et l’entité avant de lire le contenu Blobs.
 
 ## Fiabilité du formulaire
 
@@ -66,7 +66,7 @@ Les exports Excel sont de véritables classeurs `.xlsx`. Les rapports PDF sont g
 
 ## Sécurité opérationnelle
 
-- double authentification Cloudflare Access et mot de passe VARIA Drive en production ;
+- authentification par mot de passe VARIA Drive et session opaque ;
 - mot de passe dérivé par PBKDF2 et session opaque de huit heures ;
 - autorisation serveur par rôle et entité ;
 - vérification d’origine pour les mutations ;

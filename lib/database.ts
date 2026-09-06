@@ -1,232 +1,207 @@
-import { env } from "cloudflare:workers";
-import { demoCatalogue, demoRequests } from "./demo-data";
+import { getConnectionString } from "@netlify/database";
+import postgres, { type Sql } from "postgres";
 import { hashPassword, hashSessionToken, randomSessionToken, validatePasswordStrength } from "./passwords";
 import type { CatalogueItem, PersistedNewVfdRequest, RequestStatus, SessionUser, VfdRequest } from "./types";
 import type { SignupInput } from "./validation";
 
-const ready = new WeakMap<D1Database, Promise<void>>();
+let client: Sql | undefined;
+let ready: Promise<void> | undefined;
 
-function shouldSeedDemoData() {
-  const config = env as unknown as { ENVIRONMENT?: string; DEV_SEED_DATA?: string };
-  return config.ENVIRONMENT === "development" && config.DEV_SEED_DATA === "true";
+function databaseUrl() {
+  if (process.env.NETLIFY_DB_URL) return process.env.NETLIFY_DB_URL;
+  return getConnectionString();
 }
 
-function runtimeConfig() {
-  return env as unknown as {
-    ENVIRONMENT?: string;
-    SUPER_ADMIN_PASSWORD?: string;
-  };
+export function database() {
+  client ??= postgres(databaseUrl(), {
+    max: 2,
+    idle_timeout: 20,
+    connect_timeout: 15,
+    prepare: false,
+  });
+  return client;
 }
 
 const SUPER_ADMIN_EMAIL = "ayoub.louizat@ocpgroup.ma";
 
-async function seedSuperAdmin(db: D1Database) {
-  const config = runtimeConfig();
-  const password = config.SUPER_ADMIN_PASSWORD;
-  if (!password) {
-    if (config.ENVIRONMENT === "production") throw new Error("SUPER_ADMIN_PASSWORD is required in production");
-    return;
-  }
+async function seedSuperAdmin() {
+  const password = process.env.SUPER_ADMIN_PASSWORD;
+  if (!password) return;
+  const sql = database();
   const credential = await hashPassword(validatePasswordStrength(password, SUPER_ADMIN_EMAIL));
-  await db.prepare(`INSERT INTO user_accounts (
+  await sql`INSERT INTO user_accounts (
     full_name, email, entity, function_title, phone, role,
     password_hash, password_salt, password_iterations, status
-  ) VALUES (?, ?, ?, ?, '', 'admin', ?, ?, ?, 'active')
-  ON CONFLICT(email) DO UPDATE SET
-    full_name = excluded.full_name,
-    entity = excluded.entity,
-    function_title = excluded.function_title,
+  ) VALUES (
+    'Ayoub Louizat', ${SUPER_ADMIN_EMAIL}, 'VARIATECH Solutions',
+    'Super administrateur', '', 'admin', ${credential.hash},
+    ${credential.salt}, ${credential.iterations}, 'active'
+  )
+  ON CONFLICT (email) DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    entity = EXCLUDED.entity,
+    function_title = EXCLUDED.function_title,
     role = 'admin',
-    password_hash = excluded.password_hash,
-    password_salt = excluded.password_salt,
-    password_iterations = excluded.password_iterations,
+    password_hash = EXCLUDED.password_hash,
+    password_salt = EXCLUDED.password_salt,
+    password_iterations = EXCLUDED.password_iterations,
     status = 'active',
-    updated_at = CURRENT_TIMESTAMP`)
-    .bind(
-      "Ayoub Louizat",
-      SUPER_ADMIN_EMAIL,
-      "VARIATECH Solutions",
-      "Super administrateur",
-      credential.hash,
-      credential.salt,
-      credential.iterations,
-    )
-    .run();
+    updated_at = CURRENT_TIMESTAMP`;
 }
 
-export function ensureDatabase(db: D1Database) {
-  const existing = ready.get(db);
-  if (existing) return existing;
-  const initialization = initialize(db).catch((error) => {
-    ready.delete(db);
+export function ensureDatabase() {
+  ready ??= seedSuperAdmin().catch((error) => {
+    ready = undefined;
     throw error;
   });
-  ready.set(db, initialization);
-  return initialization;
+  return ready;
 }
 
-async function initialize(db: D1Database) {
-  await seedSuperAdmin(db);
-
-  const requestCount = await db.prepare("SELECT COUNT(*) AS count FROM vfd_requests").first<{ count: number }>();
-  if (shouldSeedDemoData() && !requestCount?.count) {
-    await db.batch(demoRequests.map((item) => db.prepare(`INSERT INTO vfd_requests (
-      reference, status, site, entity, workshop, application, need_type,
-      motor_power_kw, nominal_voltage_v, quantity, criticality, desired_date,
-      requester_email, assigned_product, payload, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(
-        item.reference, item.status, item.site, item.entity, item.workshop,
-        item.application, item.needType, item.motorPowerKw, item.nominalVoltageV,
-        item.quantity, item.criticality, item.desiredDate, item.email,
-        item.assignedProduct ?? null, JSON.stringify(item), item.createdAt, item.updatedAt,
-      )));
-  }
-
-  const catalogueCount = await db.prepare("SELECT COUNT(*) AS count FROM catalogue_items").first<{ count: number }>();
-  if (shouldSeedDemoData() && !catalogueCount?.count) {
-    await db.batch(demoCatalogue.map((item) => db.prepare(`INSERT INTO catalogue_items (
-      reference, name, power_kw, voltage_v, current_a, status, payload
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(item.reference, item.name, item.powerKw, item.voltageV, item.currentA, item.status, JSON.stringify(item))));
-  }
-
-  await db.prepare("INSERT INTO counters (name, value) VALUES ('vfd_request', 42) ON CONFLICT(name) DO NOTHING").run();
-  await db.prepare("PRAGMA optimize").run();
+function timestamp(value: unknown) {
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
 function rowToRequest(row: Record<string, unknown>): VfdRequest {
-  const payload = JSON.parse(String(row.payload)) as VfdRequest;
+  const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload as VfdRequest;
   return {
     ...payload,
     id: Number(row.id),
     reference: String(row.reference),
     status: String(row.status) as RequestStatus,
     assignedProduct: row.assigned_product ? String(row.assigned_product) : undefined,
-    updatedAt: String(row.updated_at),
+    updatedAt: timestamp(row.updated_at),
   };
 }
 
-export async function listRequests(db: D1Database, user: SessionUser): Promise<VfdRequest[]> {
-  await ensureDatabase(db);
-  const statement = user.role === "admin"
-    ? db.prepare("SELECT * FROM vfd_requests ORDER BY created_at DESC, id DESC")
-    : db.prepare("SELECT * FROM vfd_requests WHERE lower(requester_email) = ? OR entity = ? ORDER BY created_at DESC, id DESC")
-      .bind(user.email.toLowerCase(), user.entity);
-  const { results } = await statement.all();
-  const documentStatement = user.role === "admin"
-    ? db.prepare(`SELECT request_reference, filename FROM documents
-        WHERE request_reference IS NOT NULL ORDER BY id ASC`)
-    : db.prepare(`SELECT d.request_reference, d.filename FROM documents d
+export async function listRequests(user: SessionUser): Promise<VfdRequest[]> {
+  await ensureDatabase();
+  const sql = database();
+  const rows = user.role === "admin"
+    ? await sql`SELECT * FROM vfd_requests ORDER BY created_at DESC, id DESC`
+    : await sql`SELECT * FROM vfd_requests
+        WHERE lower(requester_email) = ${user.email.toLowerCase()} OR entity = ${user.entity}
+        ORDER BY created_at DESC, id DESC`;
+  const documentRows = user.role === "admin"
+    ? await sql`SELECT request_reference, filename FROM documents
+        WHERE request_reference IS NOT NULL ORDER BY id ASC`
+    : await sql`SELECT d.request_reference, d.filename FROM documents d
         JOIN vfd_requests r ON r.reference = d.request_reference
         WHERE d.request_reference IS NOT NULL
-          AND (lower(r.requester_email) = ? OR r.entity = ?)
-        ORDER BY d.id ASC`).bind(user.email.toLowerCase(), user.entity);
-  const { results: documentRows } = await documentStatement.all<{ request_reference: string; filename: string }>();
+          AND (lower(r.requester_email) = ${user.email.toLowerCase()} OR r.entity = ${user.entity})
+        ORDER BY d.id ASC`;
   const attachments = new Map<string, string[]>();
   documentRows.forEach((row) => {
-    const current = attachments.get(row.request_reference) ?? [];
-    current.push(row.filename);
-    attachments.set(row.request_reference, current);
+    const reference = String(row.request_reference);
+    attachments.set(reference, [...(attachments.get(reference) ?? []), String(row.filename)]);
   });
-  return results.map((row) => {
+  return rows.map((row) => {
     const request = rowToRequest(row);
     return { ...request, attachments: attachments.get(request.reference) ?? [] };
   });
 }
 
-async function nextReference(db: D1Database) {
-  const counter = await db.prepare(`INSERT INTO counters (name, value) VALUES ('vfd_request', 43)
-    ON CONFLICT(name) DO UPDATE SET value = value + 1 RETURNING value`).first<{ value: number }>();
+async function nextReference() {
+  const sql = database();
+  const [counter] = await sql`INSERT INTO counters (name, value) VALUES ('vfd_request', 43)
+    ON CONFLICT (name) DO UPDATE SET value = counters.value + 1
+    RETURNING value`;
   if (!counter) throw new Error("Request counter unavailable");
   return `VFD-${new Date().getUTCFullYear()}-${String(counter.value).padStart(4, "0")}`;
 }
 
-export async function findRequestBySubmission(db: D1Database, submissionId: string, user: SessionUser) {
-  await ensureDatabase(db);
-  const statement = user.role === "admin"
-    ? db.prepare("SELECT * FROM vfd_requests WHERE submission_id = ?").bind(submissionId)
-    : db.prepare("SELECT * FROM vfd_requests WHERE submission_id = ? AND lower(requester_email) = ?").bind(submissionId, user.email.toLowerCase());
-  const row = await statement.first<Record<string, unknown>>();
-  return row ? rowToRequest(row) : null;
+export async function findRequestBySubmission(submissionId: string, user: SessionUser) {
+  await ensureDatabase();
+  const sql = database();
+  const rows = user.role === "admin"
+    ? await sql`SELECT * FROM vfd_requests WHERE submission_id = ${submissionId} LIMIT 1`
+    : await sql`SELECT * FROM vfd_requests
+        WHERE submission_id = ${submissionId} AND lower(requester_email) = ${user.email.toLowerCase()}
+        LIMIT 1`;
+  return rows[0] ? rowToRequest(rows[0]) : null;
 }
 
-export async function createRequest(db: D1Database, input: PersistedNewVfdRequest, submissionId: string): Promise<{ request: VfdRequest; created: boolean }> {
-  await ensureDatabase(db);
-  const reference = await nextReference(db);
+export async function createRequest(input: PersistedNewVfdRequest, submissionId: string): Promise<{ request: VfdRequest; created: boolean }> {
+  await ensureDatabase();
+  const sql = database();
+  const reference = await nextReference();
   const now = new Date().toISOString();
   const full = { ...input, id: 0, reference, status: "Soumise" as const, createdAt: now, updatedAt: now };
   try {
-    const result = await db.prepare(`INSERT INTO vfd_requests (
+    const [row] = await sql`INSERT INTO vfd_requests (
       reference, status, site, entity, workshop, application, need_type,
       motor_power_kw, nominal_voltage_v, quantity, criticality, desired_date,
       requester_email, submission_id, assigned_product, payload, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?) RETURNING *`)
-      .bind(
-        reference, full.status, full.site, full.entity, full.workshop, full.application,
-        full.needType, full.motorPowerKw, full.nominalVoltageV, full.quantity,
-        full.criticality, full.desiredDate, full.email, submissionId, JSON.stringify(full), now, now,
-      ).first<Record<string, unknown>>();
-    if (!result) throw new Error("Request insert failed");
-    return { request: rowToRequest(result), created: true };
+    ) VALUES (
+      ${reference}, ${full.status}, ${full.site}, ${full.entity}, ${full.workshop},
+      ${full.application}, ${full.needType}, ${full.motorPowerKw}, ${full.nominalVoltageV},
+      ${full.quantity}, ${full.criticality}, ${full.desiredDate}, ${full.email},
+      ${submissionId}, NULL, ${JSON.stringify(full)}, ${now}, ${now}
+    ) RETURNING *`;
+    if (!row) throw new Error("Request insert failed");
+    return { request: rowToRequest(row), created: true };
   } catch (error) {
-    const existing = await db.prepare("SELECT * FROM vfd_requests WHERE submission_id = ? AND lower(requester_email) = ?")
-      .bind(submissionId, input.email.toLowerCase()).first<Record<string, unknown>>();
+    const [existing] = await sql`SELECT * FROM vfd_requests
+      WHERE submission_id = ${submissionId} AND lower(requester_email) = ${input.email.toLowerCase()}
+      LIMIT 1`;
     if (existing) return { request: rowToRequest(existing), created: false };
     throw error;
   }
 }
 
-export async function claimDocuments(db: D1Database, ids: number[], user: SessionUser) {
-  await ensureDatabase(db);
-  const placeholders = ids.map(() => "?").join(", ");
-  const { results } = await db.prepare(`SELECT id, filename FROM documents
-    WHERE id IN (${placeholders}) AND lower(uploaded_by) = ? AND request_reference IS NULL`)
-    .bind(...ids, user.email.toLowerCase()).all<{ id: number; filename: string }>();
-  if (results.length !== ids.length) {
-    throw new Error("DOCUMENT_OWNERSHIP_MISMATCH");
-  }
-  const byId = new Map(results.map((row) => [Number(row.id), String(row.filename)]));
+export async function claimDocuments(ids: number[], user: SessionUser) {
+  await ensureDatabase();
+  if (!ids.length) return [];
+  const sql = database();
+  const rows = await sql`SELECT id, filename FROM documents
+    WHERE id IN ${sql(ids)} AND lower(uploaded_by) = ${user.email.toLowerCase()}
+      AND request_reference IS NULL`;
+  if (rows.length !== ids.length) throw new Error("DOCUMENT_OWNERSHIP_MISMATCH");
+  const byId = new Map(rows.map((row) => [Number(row.id), String(row.filename)]));
   return ids.map((id) => ({ id, filename: byId.get(id) as string }));
 }
 
-export async function attachDocuments(db: D1Database, ids: number[], reference: string, user: SessionUser) {
-  const placeholders = ids.map(() => "?").join(", ");
-  const result = await db.prepare(`UPDATE documents SET request_reference = ?
-    WHERE id IN (${placeholders}) AND lower(uploaded_by) = ? AND request_reference IS NULL`)
-    .bind(reference, ...ids, user.email.toLowerCase()).run();
-  if (Number(result.meta.changes) !== ids.length) throw new Error("Document claim failed");
+export async function attachDocuments(ids: number[], reference: string, user: SessionUser) {
+  if (!ids.length) return;
+  const sql = database();
+  const result = await sql`UPDATE documents SET request_reference = ${reference}
+    WHERE id IN ${sql(ids)} AND lower(uploaded_by) = ${user.email.toLowerCase()}
+      AND request_reference IS NULL`;
+  if (result.count !== ids.length) throw new Error("Document claim failed");
 }
 
-export async function removeFailedRequest(db: D1Database, reference: string) {
-  await db.prepare("DELETE FROM vfd_requests WHERE reference = ?").bind(reference).run();
+export async function removeFailedRequest(reference: string) {
+  await database()`DELETE FROM vfd_requests WHERE reference = ${reference}`;
 }
 
-export async function updateRequest(
-  db: D1Database,
-  id: number,
-  updates: Partial<Pick<VfdRequest, "status" | "assignedProduct">>,
-) {
-  await ensureDatabase(db);
-  const current = await db.prepare("SELECT * FROM vfd_requests WHERE id = ?").bind(id).first<Record<string, unknown>>();
+export async function updateRequest(id: number, updates: Partial<Pick<VfdRequest, "status" | "assignedProduct">>) {
+  await ensureDatabase();
+  const sql = database();
+  const [current] = await sql`SELECT * FROM vfd_requests WHERE id = ${id} LIMIT 1`;
   if (!current) return null;
   const request = { ...rowToRequest(current), ...updates, updatedAt: new Date().toISOString() } as VfdRequest;
-  const row = await db.prepare(`UPDATE vfd_requests SET status = ?, assigned_product = ?, payload = ?, updated_at = ? WHERE id = ? RETURNING *`)
-    .bind(request.status, request.assignedProduct ?? null, JSON.stringify(request), request.updatedAt, id)
-    .first<Record<string, unknown>>();
+  const [row] = await sql`UPDATE vfd_requests
+    SET status = ${request.status},
+        assigned_product = ${request.assignedProduct ?? null},
+        payload = ${JSON.stringify(request)},
+        updated_at = ${request.updatedAt}
+    WHERE id = ${id}
+    RETURNING *`;
   return row ? rowToRequest(row) : null;
 }
 
-export async function listCatalogue(db: D1Database): Promise<CatalogueItem[]> {
-  await ensureDatabase(db);
-  const { results } = await db.prepare("SELECT * FROM catalogue_items ORDER BY power_kw ASC").all();
-  return results.map((row) => ({ ...JSON.parse(String(row.payload)), id: Number(row.id) } as CatalogueItem));
+export async function listCatalogue(): Promise<CatalogueItem[]> {
+  await ensureDatabase();
+  const rows = await database()`SELECT * FROM catalogue_items ORDER BY power_kw ASC`;
+  return rows.map((row) => ({
+    ...(typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload),
+    id: Number(row.id),
+  } as CatalogueItem));
 }
 
-export async function catalogueReferenceExists(db: D1Database, reference: string) {
-  await ensureDatabase(db);
-  const row = await db.prepare("SELECT 1 AS found FROM catalogue_items WHERE reference = ?").bind(reference).first<{ found: number }>();
-  return Boolean(row?.found);
+export async function catalogueReferenceExists(reference: string) {
+  await ensureDatabase();
+  const rows = await database()`SELECT 1 AS found FROM catalogue_items WHERE reference = ${reference} LIMIT 1`;
+  return Boolean(rows[0]?.found);
 }
 
 export type StoredUserAccount = {
@@ -240,16 +215,7 @@ export type StoredUserAccount = {
   passwordIterations: number;
 };
 
-function rowToUserAccount(row: {
-  id: number;
-  full_name: string;
-  email: string;
-  entity: string;
-  role: string;
-  password_hash: string;
-  password_salt: string;
-  password_iterations: number;
-}): StoredUserAccount {
+function rowToUserAccount(row: Record<string, unknown>): StoredUserAccount {
   return {
     id: Number(row.id),
     fullName: String(row.full_name),
@@ -262,70 +228,56 @@ function rowToUserAccount(row: {
   };
 }
 
-export async function findUserAccountByEmail(db: D1Database, email: string) {
-  await ensureDatabase(db);
-  const row = await db.prepare(`SELECT id, full_name, email, entity, role, password_hash, password_salt, password_iterations
-    FROM user_accounts WHERE lower(email) = ? AND status = 'active' LIMIT 1`)
-    .bind(email.toLowerCase())
-    .first<{
-      id: number;
-      full_name: string;
-      email: string;
-      entity: string;
-      role: string;
-      password_hash: string;
-      password_salt: string;
-      password_iterations: number;
-    }>();
+export async function findUserAccountByEmail(email: string) {
+  await ensureDatabase();
+  const [row] = await database()`SELECT id, full_name, email, entity, role,
+      password_hash, password_salt, password_iterations
+    FROM user_accounts
+    WHERE lower(email) = ${email.toLowerCase()} AND status = 'active'
+    LIMIT 1`;
   return row ? rowToUserAccount(row) : null;
 }
 
-export async function registerEntityAccount(db: D1Database, input: SignupInput) {
-  await ensureDatabase(db);
+export async function registerEntityAccount(input: SignupInput) {
+  await ensureDatabase();
   const credential = await hashPassword(input.password);
-  const result = await db.prepare(`INSERT INTO user_accounts (
-    full_name, email, entity, function_title, phone, role,
-    password_hash, password_salt, password_iterations, status
-  ) VALUES (?, ?, ?, ?, ?, 'entity', ?, ?, ?, 'active')
-    ON CONFLICT(email) DO NOTHING`)
-    .bind(
-      input.fullName,
-      input.email,
-      input.entity,
-      input.functionTitle,
-      input.phone,
-      credential.hash,
-      credential.salt,
-      credential.iterations,
+  const result = await database()`INSERT INTO user_accounts (
+      full_name, email, entity, function_title, phone, role,
+      password_hash, password_salt, password_iterations, status
+    ) VALUES (
+      ${input.fullName}, ${input.email}, ${input.entity}, ${input.functionTitle},
+      ${input.phone}, 'entity', ${credential.hash}, ${credential.salt},
+      ${credential.iterations}, 'active'
     )
-    .run();
-  return Number(result.meta.changes) === 1;
+    ON CONFLICT (email) DO NOTHING`;
+  return result.count === 1;
 }
 
-export async function createUserSession(db: D1Database, accountId: number) {
-  await ensureDatabase(db);
+export async function createUserSession(accountId: number) {
+  await ensureDatabase();
+  const sql = database();
   const token = randomSessionToken();
   const tokenHash = await hashSessionToken(token);
   const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1_000).toISOString();
-  await db.batch([
-    db.prepare("DELETE FROM user_sessions WHERE datetime(expires_at) <= CURRENT_TIMESTAMP"),
-    db.prepare("INSERT INTO user_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
-      .bind(tokenHash, accountId, expiresAt),
-  ]);
+  await sql.begin(async (transaction) => {
+    await transaction`DELETE FROM user_sessions WHERE expires_at <= CURRENT_TIMESTAMP`;
+    await transaction`INSERT INTO user_sessions (token_hash, account_id, expires_at)
+      VALUES (${tokenHash}, ${accountId}, ${expiresAt})`;
+  });
   return { token, expiresAt };
 }
 
-export async function resolveUserSession(db: D1Database, token: string): Promise<SessionUser | null> {
+export async function resolveUserSession(token: string): Promise<SessionUser | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  await ensureDatabase(db);
+  await ensureDatabase();
   const tokenHash = await hashSessionToken(token);
-  const row = await db.prepare(`SELECT a.id, a.full_name, a.email, a.entity, a.role
+  const [row] = await database()`SELECT a.id, a.full_name, a.email, a.entity, a.role
     FROM user_sessions s
     JOIN user_accounts a ON a.id = s.account_id
-    WHERE s.token_hash = ? AND datetime(s.expires_at) > CURRENT_TIMESTAMP AND a.status = 'active'
-    LIMIT 1`)
-    .bind(tokenHash)
-    .first<{ id: number; full_name: string; email: string; entity: string; role: string }>();
+    WHERE s.token_hash = ${tokenHash}
+      AND s.expires_at > CURRENT_TIMESTAMP
+      AND a.status = 'active'
+    LIMIT 1`;
   if (!row) return null;
   return {
     id: `account:${Number(row.id)}`,
@@ -337,41 +289,35 @@ export async function resolveUserSession(db: D1Database, token: string): Promise
   };
 }
 
-export async function revokeUserSession(db: D1Database, token: string) {
+export async function revokeUserSession(token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return;
-  await ensureDatabase(db);
-  await db.prepare("DELETE FROM user_sessions WHERE token_hash = ?")
-    .bind(await hashSessionToken(token))
-    .run();
+  await ensureDatabase();
+  await database()`DELETE FROM user_sessions WHERE token_hash = ${await hashSessionToken(token)}`;
 }
 
-export async function consumeRateLimit(
-  db: D1Database,
-  scope: string,
-  identifier: string,
-  limit: number,
-  windowSeconds: number,
-) {
-  await ensureDatabase(db);
+export async function consumeRateLimit(scope: string, identifier: string, limit: number, windowSeconds: number) {
+  await ensureDatabase();
   const fingerprint = new Uint8Array(await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(`${scope}:${identifier}`),
   ));
   const keyHash = [...fingerprint].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  const expiry = `-${windowSeconds} seconds`;
-  const row = await db.prepare(`INSERT INTO security_rate_limits (key_hash, window_start, attempts)
-    VALUES (?, CURRENT_TIMESTAMP, 1)
-    ON CONFLICT(key_hash) DO UPDATE SET
-      attempts = CASE WHEN window_start <= datetime('now', ?) THEN 1 ELSE attempts + 1 END,
-      window_start = CASE WHEN window_start <= datetime('now', ?) THEN CURRENT_TIMESTAMP ELSE window_start END
-    RETURNING attempts`)
-    .bind(keyHash, expiry, expiry)
-    .first<{ attempts: number }>();
+  const [row] = await database()`INSERT INTO security_rate_limits (key_hash, window_start, attempts)
+    VALUES (${keyHash}, CURRENT_TIMESTAMP, 1)
+    ON CONFLICT (key_hash) DO UPDATE SET
+      attempts = CASE
+        WHEN security_rate_limits.window_start <= CURRENT_TIMESTAMP - (${windowSeconds} * INTERVAL '1 second')
+        THEN 1 ELSE security_rate_limits.attempts + 1
+      END,
+      window_start = CASE
+        WHEN security_rate_limits.window_start <= CURRENT_TIMESTAMP - (${windowSeconds} * INTERVAL '1 second')
+        THEN CURRENT_TIMESTAMP ELSE security_rate_limits.window_start
+      END
+    RETURNING attempts`;
   return Number(row?.attempts ?? limit + 1) <= limit;
 }
 
 export async function recordAudit(
-  db: D1Database,
   user: SessionUser,
   action: string,
   targetType: string,
@@ -380,10 +326,13 @@ export async function recordAudit(
   details: Record<string, unknown> = {},
 ) {
   try {
-    await ensureDatabase(db);
-    await db.prepare(`INSERT INTO audit_logs (actor_id, actor_email, action, target_type, target_id, source_ip, details)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(user.id, user.email, action, targetType, targetId, sourceIp, JSON.stringify(details)).run();
+    await ensureDatabase();
+    await database()`INSERT INTO audit_logs (
+      actor_id, actor_email, action, target_type, target_id, source_ip, details
+    ) VALUES (
+      ${user.id}, ${user.email}, ${action}, ${targetType}, ${targetId},
+      ${sourceIp}, ${JSON.stringify(details)}
+    )`;
   } catch (error) {
     console.error("Audit log write failed", { action, targetType, targetId, error });
   }

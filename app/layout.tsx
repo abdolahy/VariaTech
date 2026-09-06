@@ -7,7 +7,7 @@ const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
 export function generateMetadata(): Metadata {
-  const base = new URL("https://variatech-drive-overview.mr-abdellahcharik.chatgpt.site");
+  const base = new URL(process.env.URL ?? "http://localhost:3000");
   const title = "VARIA Drive — Recensement VFD";
   const description = "Plateforme VARIATECH de recensement, qualification et suivi des besoins VFD.";
   return {

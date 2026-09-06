@@ -6,7 +6,7 @@ Ce guide concerne les utilisateurs autorisés à qualifier les demandes et à co
 
 ## 1. Accès administrateur
 
-L’administration est accessible à l’adresse `/admin`. Le super-administrateur est `ayoub.louizat@ocpgroup.ma`. Il doit saisir son mot de passe VARIA Drive et, en production, disposer également d’une identité Cloudflare Access valide.
+L’administration est accessible à l’adresse `/admin`. Le super-administrateur est `ayoub.louizat@ocpgroup.ma` et utilise son mot de passe VARIA Drive.
 
 Un compte Entité qui tente d’ouvrir cette adresse reçoit un refus d’accès. Les contrôles d’autorisation sont également appliqués par les API ; ils ne reposent pas uniquement sur l’interface.
 
@@ -63,11 +63,9 @@ La page **Référentiel** contient les références VARIATECH avec leurs caract�
 
 ## 7. Gestion des accès
 
-La production s’appuie sur Cloudflare Access et les variables suivantes :
+La production s’appuie sur Netlify et les variables suivantes :
 
-- `CF_ACCESS_TEAM_DOMAIN` : domaine de l’organisation Access ;
-- `CF_ACCESS_AUD` : audience de l’application ;
-- `SUPER_ADMIN_PASSWORD` : secret Worker du compte `ayoub.louizat@ocpgroup.ma`, jamais stocké dans Git ;
+- `SUPER_ADMIN_PASSWORD` : secret Netlify du compte `ayoub.louizat@ocpgroup.ma`, jamais stocké dans Git ;
 - `ENTITY_EMAIL_MAP` : correspondance entre email et entité.
 - `ENTITY_DOMAIN_MAP` : rattachement serveur facultatif d’un domaine à une entité ;
 
@@ -78,8 +76,8 @@ Après toute modification des accès, vérifier les deux cas : connexion autoris
 ## 8. Contrôles d’exploitation
 
 - vérifier régulièrement les journaux d’audit ;
-- surveiller les erreurs Worker et la consommation D1/R2 ;
+- surveiller les fonctions, Netlify Database et Netlify Blobs ;
 - tester la restauration des sauvegardes ;
 - retirer immédiatement un compte qui change de fonction ;
-- conserver `DEV_AUTH_BYPASS` et `DEV_SEED_DATA` absents de la production ;
-- appliquer les migrations avant une nouvelle version applicative.
+- contrôler les variables d’environnement de production ;
+- vérifier que les migrations Netlify Database sont incluses avant une nouvelle version applicative.

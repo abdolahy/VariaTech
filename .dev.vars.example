@@ -1,7 +1,0 @@
-ENVIRONMENT=development
-DEV_AUTH_BYPASS=true
-DEV_SEED_DATA=true
-CF_ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
-CF_ACCESS_AUD=replace-with-access-application-audience
-SUPER_ADMIN_PASSWORD=replace-with-a-unique-random-password-of-at-least-14-characters
-ENTITY_EMAIL_MAP={"y.elamrani@ocpgroup.ma":"OCP — Laverie"}

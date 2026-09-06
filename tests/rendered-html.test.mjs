@@ -1,55 +1,39 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-async function loadWorker() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
-  return worker;
-}
-
 async function render(pathname = "/") {
-  const worker = await loadWorker();
-  return worker.fetch(
-    new Request(`http://localhost${pathname}`, { headers: { accept: "text/html" } }),
-    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
-    { waitUntil() {}, passThroughOnException() {} },
-  );
+  const file = pathname === "/" ? "index.html" : `${pathname.replace(/^\//, "")}.html`;
+  return readFile(new URL(`../.next/server/app/${file}`, import.meta.url), "utf8");
 }
 
-test("renders the VARIA Drive landing page", async () => {
-  const response = await render();
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
-  assert.equal(response.headers.get("x-frame-options"), "DENY");
-  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
-  assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
-  assert.match(response.headers.get("cache-control") ?? "", /no-store/);
-  const html = await response.text();
+test("renders the current VARIA Drive landing page", async () => {
+  const html = await render();
   assert.match(html, /<title>VARIA Drive — Recensement VFD(?: · VARIA Drive)?<\/title>/i);
-  assert.match(html, /Le bon variateur/);
-  assert.match(html, /href="\/catalogue"/);
-  assert.match(html, /Une lecture commune des besoins/i);
-  assert.match(html, /variatech-logo\.jpeg/);
-  assert.doesNotMatch(html, /variatech-industrial-motion/);
-  assert.doesNotMatch(html, /variatech-industrial-poster/);
+  assert.match(html, /Du besoin/);
+  assert.match(html, /à la bonne fréquence/);
+  assert.match(html, /4 étapes/);
+  assert.match(html, /variatech-logo-transparent\.png/);
   assert.match(html, /href="\/login"/);
   assert.match(html, /href="\/signup"/);
-  assert.match(html, /Créer mon espace/);
-  assert.doesNotMatch(html, /Consolidation/);
-  assert.doesNotMatch(html, /ACCÈS SÉCURISÉ|DONNÉES CLOISONNÉES|TRACÉ D.AUDIT/i);
-  assert.doesNotMatch(html, /Choisissez votre espace/);
-  assert.doesNotMatch(html, /href="\/admin"/);
-  assert.doesNotMatch(html, /Référence partenaire/);
-  assert.doesNotMatch(html, /Coût d’achat/);
-  assert.doesNotMatch(html, /OEM-|purchaseCost|partnerReference/);
+  assert.doesNotMatch(html, /href="\/catalogue"/);
+  assert.doesNotMatch(html, /Un système de décision/);
+  assert.doesNotMatch(html, /400 \/ 690 V/);
+  assert.doesNotMatch(html, /Référence partenaire|Coût d’achat|OEM-|purchaseCost|partnerReference/);
 });
 
-test("renders the sanitized public catalogue on its own page", async () => {
-  const response = await render("/catalogue");
-  assert.equal(response.status, 200);
-  const html = await response.text();
+test("renders the sanitized catalogue route without partner data", async () => {
+  const html = await render("/catalogue");
   assert.match(html, /CATALOGUE TECHNIQUE/);
   assert.match(html, /VDX-400-014/);
   assert.doesNotMatch(html, /OEM-|purchaseCost|partnerReference|Coût d’achat/);
+});
+
+test("configures private application routes with Netlify security headers", async () => {
+  const config = await readFile(new URL("../netlify.toml", import.meta.url), "utf8");
+  assert.match(config, /X-Frame-Options = "DENY"/);
+  assert.match(config, /for = "\/portal\/\*"/);
+  assert.match(config, /for = "\/admin\/\*"/);
+  assert.match(config, /for = "\/api\/\*"/);
+  assert.match(config, /Cache-Control = "private, no-store, max-age=0"/);
 });
