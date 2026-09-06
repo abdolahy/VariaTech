@@ -3,12 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import type { SessionUser } from "../../lib/types";
-import { useHydrated } from "../hooks/use-hydrated";
 import { VariatechApp } from "../features/variatech/variatech-app";
 import { CompanyLogo } from "./company-logo";
 
 export function AdminEntry() {
-  const hydrated = useHydrated();
   const [state, setState] = useState<"loading" | "ready" | "login">("loading");
   const [email, setEmail] = useState("ayoub.louizat@ocpgroup.ma");
   const [password, setPassword] = useState("");
@@ -42,7 +40,7 @@ export function AdminEntry() {
       const body = await response.json().catch(() => ({})) as { error?: string; user?: SessionUser };
       if (!response.ok) throw new Error(body.error ?? "Connexion impossible.");
       if (body.user?.role !== "admin") throw new Error("Ce compte ne dispose pas des droits administrateur.");
-      setState("ready");
+      window.location.assign("/admin"); // eslint-disable-line @next/next/no-location-assign-relative-destination
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Connexion impossible.");
       setBusy(false);
@@ -60,10 +58,10 @@ export function AdminEntry() {
         <h1>Accès administrateur</h1>
         <p>Cet espace est réservé à la qualification technique, à la consolidation des besoins et à la gestion du référentiel VARIATECH.</p>
         <form className="admin-auth-form" onSubmit={login}>
-          <label htmlFor="admin-email"><span>Adresse administrateur</span><input id="admin-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" disabled={!hydrated || busy} required /></label>
-          <label htmlFor="admin-password"><span>Mot de passe</span><input id="admin-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" maxLength={128} disabled={!hydrated || busy} required /></label>
+          <label htmlFor="admin-email"><span>Adresse administrateur</span><input id="admin-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" disabled={busy} required /></label>
+          <label htmlFor="admin-password"><span>Mot de passe</span><input id="admin-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" maxLength={128} disabled={busy} required /></label>
           {error && <p className="admin-auth-error" role="alert">{error}</p>}
-          <button disabled={!hydrated || busy}>{busy ? "Vérification…" : "Accéder à l’administration"}</button>
+          <button disabled={busy}>{busy ? "Vérification…" : "Accéder à l’administration"}</button>
         </form>
         <small>L’espace administrateur est séparé du portail Entité.</small>
       </section>

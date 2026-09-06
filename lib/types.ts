@@ -13,6 +13,25 @@ export const REQUEST_STATUSES = [
 
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
+export const CONTROL_MODES = [
+  "V/f",
+  "Vectoriel sans capteur",
+  "Vectoriel avec codeur",
+] as const;
+
+export function selectedControlModes(value: string | string[] | undefined): string[] {
+  const parts = Array.isArray(value)
+    ? value
+    : String(value ?? "").split(/\s*[·,;|/]\s*/);
+  const selected = new Set(parts.map((item) => item.trim()).filter(Boolean));
+  return CONTROL_MODES.filter((mode) => selected.has(mode));
+}
+
+export function formatControlModes(modes: readonly string[]) {
+  const selected = new Set(modes);
+  return CONTROL_MODES.filter((mode) => selected.has(mode)).join(" · ");
+}
+
 export type VfdRequest = {
   id: number;
   reference: string;
@@ -70,40 +89,11 @@ export type VfdRequest = {
   commandComment?: string;
   installationComment?: string;
   comments: string;
+  fieldComments?: Record<string, string>;
   options: string[];
   attachments: string[];
-  assignedProduct?: string;
-  partnerReference?: string;
-  partnerModel?: string;
-  purchaseCost?: number;
-  supplierLeadTime?: string;
-  warranty?: string;
-  integrationLevel?: string;
-  spareAvailability?: string;
   createdAt: string;
   updatedAt: string;
-};
-
-export type CatalogueItem = {
-  id: number;
-  name: string;
-  reference: string;
-  powerKw: number;
-  voltageV: number;
-  currentA: number;
-  overloadPercent: number;
-  ipRating: string;
-  protocols: string[];
-  applications: string[];
-  options: string[];
-  status: "Disponible" | "En qualification" | "Sur demande";
-  partnerReference?: string;
-  partnerModel?: string;
-  purchaseCost?: number;
-  supplierLeadTime?: string;
-  warranty?: string;
-  integrationLevel?: string;
-  spareAvailability?: string;
 };
 
 export type NewVfdRequest = Omit<
@@ -111,14 +101,6 @@ export type NewVfdRequest = Omit<
   | "id"
   | "reference"
   | "status"
-  | "assignedProduct"
-  | "partnerReference"
-  | "partnerModel"
-  | "purchaseCost"
-  | "supplierLeadTime"
-  | "warranty"
-  | "integrationLevel"
-  | "spareAvailability"
   | "attachments"
   | "createdAt"
   | "updatedAt"

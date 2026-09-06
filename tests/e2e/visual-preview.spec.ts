@@ -14,10 +14,6 @@ test("génère les aperçus publics, du portail et de l’administration", async
   await expect(page.getByRole("heading", { name: /Le bon variateur/ })).toBeVisible();
   await page.screenshot({ path: path.join(previewDirectory, "connexion.png"), fullPage: true, animations: "disabled" });
 
-  await page.goto("/catalogue");
-  await expect(page.getByRole("heading", { name: "Choisir commence par comprendre." })).toBeVisible();
-  await page.screenshot({ path: path.join(previewDirectory, "catalogue-public.png"), fullPage: true, animations: "disabled" });
-
   await page.goto("/signup");
   await expect(page.getByRole("heading", { name: "Créer votre compte" })).toBeVisible();
   await page.screenshot({ path: path.join(previewDirectory, "inscription.png"), fullPage: true, animations: "disabled" });

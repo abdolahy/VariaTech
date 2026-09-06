@@ -25,7 +25,6 @@ La plateforme ne doit pas être ouverte sur un domaine d’entreprise avant la c
 - suppression serveur des références fabricant, coûts, délais, garanties, niveau d’intégration et disponibilité des pièces pour les comptes entité ;
 - réponses API non mises en cache ;
 - messages d’erreur publics sans trace technique interne, avec identifiant de support ;
-- catalogue partenaire visible uniquement par le rôle administrateur.
 
 ### Entrées et pièces jointes
 
@@ -52,7 +51,6 @@ La plateforme ne doit pas être ouverte sur un domaine d’entreprise avant la c
 
 - références de demande générées par compteur atomique ;
 - clé d’idempotence par soumission pour éviter les doublons lors d’une coupure réseau ou d’un nouvel essai ;
-- validation de l’existence d’une référence catalogue avant association ;
 - index de recherche sur statuts, entités, dates, puissances et demandeurs ;
 - journal d’audit pour les demandes, changements de statut, transferts et suppressions temporaires ;
 - journal d’audit des créations de compte ;
@@ -102,7 +100,7 @@ La plateforme ne doit pas être ouverte sur un domaine d’entreprise avant la c
 | A05 — Security Misconfiguration | En-têtes anti-framing et `nosniff`, permissions minimales et cache privé configurés dans Netlify. |
 | A06 — Vulnerable Components | Lockfile versionné, audit npm dans la CI et dépendances de build mises à niveau. |
 | A07 — Identification and Authentication Failures | Connexion limitée par IP et compte, session de huit heures, super-administrateur provisionné côté serveur, domaine exact et cookies `HttpOnly`/`SameSite=Strict`/`Secure`. |
-| A08 — Software and Data Integrity Failures | CI lint/type/build/test/audit, migrations versionnées, signatures de fichiers vérifiées et références catalogue validées. |
+| A08 — Software and Data Integrity Failures | CI lint/type/build/test/audit, migrations versionnées et signatures de fichiers vérifiées. |
 | A09 — Security Logging and Monitoring Failures | Journaux d’audit sur comptes, demandes et documents, identifiants de requête et recommandations d’alerting Netlify. |
 | A10 — SSRF | Aucun fetch serveur n’accepte une URL fournie par l’utilisateur. |
 

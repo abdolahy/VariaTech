@@ -7,12 +7,18 @@ export const SUPER_ADMIN_EMAIL = "ayoub.louizat@ocpgroup.ma";
 export const mutationHeaders = { "x-varia-request": "1" };
 
 export function adminPassword() {
-  const fromEnvironment = process.env.E2E_SUPER_ADMIN_PASSWORD;
+  const fromEnvironment = process.env.E2E_SUPER_ADMIN_PASSWORD ?? process.env.SUPER_ADMIN_PASSWORD;
   if (fromEnvironment) return fromEnvironment;
-  const variables = readFileSync(path.resolve(".dev.vars"), "utf8");
-  const match = /^SUPER_ADMIN_PASSWORD=(.+)$/m.exec(variables);
-  if (!match?.[1]) throw new Error("SUPER_ADMIN_PASSWORD is missing from .dev.vars");
-  return match[1].trim();
+  for (const file of [".env", ".env.local", ".dev.vars"]) {
+    try {
+      const variables = readFileSync(path.resolve(file), "utf8");
+      const match = /^SUPER_ADMIN_PASSWORD=(.+)$/m.exec(variables);
+      if (match?.[1]) return match[1].trim();
+    } catch {
+      // File may be absent in CI when the password is injected as an env var.
+    }
+  }
+  throw new Error("SUPER_ADMIN_PASSWORD is missing from the environment, .env, or .dev.vars");
 }
 
 export async function signupAndLoginEntity(page: Page, email: string, entity = "OCP — QA") {

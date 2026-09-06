@@ -1,6 +1,6 @@
 # Manuel utilisateur — VARIA Drive
 
-Ce manuel décrit le parcours destiné aux entités de Jorf Lasfar : connexion, création d’une demande VFD, consultation du catalogue et suivi du traitement.
+Ce manuel décrit le parcours destiné aux entités de Jorf Lasfar : connexion, création d’une demande VFD et suivi du traitement.
 
 ![Page de connexion VARIA Drive](previews/connexion-entite.png)
 
@@ -17,7 +17,7 @@ L’adresse directe du portail est `/portal`. Un compte VARIATECH administrateur
 
 ## 2. Comprendre la page d’accueil
 
-Avant la connexion, la page publique présente VARIA Drive, le catalogue et le parcours de déclaration d’un besoin VFD. Le catalogue exploratoire dispose de sa propre page `/catalogue`, accessible depuis l’en-tête et le héros. Les informations confidentielles des partenaires n’y apparaissent pas.
+Avant la connexion, la page publique présente VARIA Drive et le parcours de déclaration d’un besoin VFD.
 
 ![Vue d’ensemble du portail Entité](previews/portail-entite.png)
 
@@ -35,7 +35,7 @@ Les valeurs de puissance sont celles saisies par les demandeurs. Aucun palier de
 
 Cliquer sur **Nouvelle demande** puis compléter les cinq étapes.
 
-Chaque étape comprend un champ **Commentaire** facultatif. Utiliser ce champ pour conserver l’explication au même endroit que les données concernées ; les cinq commentaires sont ensuite visibles dans la fiche de qualification et dans les exports. Le champ **Commentaires complémentaires** de la dernière étape reste réservé à une synthèse générale.
+Chaque champ peut recevoir un commentaire facultatif depuis la zone **Commentaires par champ**. Ces précisions sont visibles dans la fiche de qualification et dans les exports. Le champ **Commentaires complémentaires** de la dernière étape reste réservé à une synthèse générale.
 
 ### Étape 1 — Besoin
 
@@ -93,20 +93,7 @@ La fiche contient :
 | Commande confirmée | La commande a été obtenue. |
 | Clôturée | Le traitement du dossier est terminé. |
 
-## 5. Consulter le catalogue
-
-Le catalogue peut être filtré par tension, disponibilité, référence ou application. La puissance affichée est une caractéristique de la référence et ne limite pas la saisie d’une demande.
-
-Depuis une fiche produit, il est possible de :
-
-- consulter les caractéristiques nominales ;
-- vérifier les protocoles et options ;
-- télécharger la fiche produit PDF ;
-- créer un besoin associé.
-
-Les références, coûts et délais du fabricant partenaire ne sont jamais visibles dans le portail Entité.
-
-## 6. Exporter ses demandes
+## 5. Exporter ses demandes
 
 Dans **Mes demandes**, les résultats filtrés peuvent être exportés :
 

@@ -18,17 +18,13 @@ The frontend is organized by feature rather than around a single application com
 - `components/requests-view.tsx` — searchable/filterable request listing
 - `components/request-table.tsx` — request table, status and export controls
 - `components/consolidation-view.tsx` — consolidated demand analysis
-- `components/catalogue-view.tsx` — dynamic VARIATECH catalogue
 - `components/request-wizard.tsx` — five-step VFD requirement form
 - `components/request-panel.tsx` — request details and qualification
-- `components/product-panel.tsx` — catalogue product details
 
 ## Public and authentication surfaces
 
 - `app/components/company-logo.tsx` — shared, unmodified VARIATECH brand asset
 - `app/components/landing-page.tsx` — public product landing page
-- `app/components/public-catalogue.tsx` — client-side public catalogue exploration over server-sanitized data
-- `app/catalogue/page.tsx` — dedicated public catalogue route; partner fields are removed server-side before serialization
 - `app/components/sign-in-screen.tsx` — enterprise identity entry point
 - `app/components/entity-signup-screen.tsx` — enterprise account signup with strong-password guidance
 - `app/api/signup/route.ts` — exact-domain account creation and salted password derivation endpoint

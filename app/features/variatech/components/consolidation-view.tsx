@@ -2,22 +2,24 @@
 
 import { useMemo, useState } from "react";
 import type { VfdRequest } from "../../../../lib/types";
+import { downloadArchive } from "../client/api";
 import { exportConsolidationExcel, exportConsolidationPdf } from "../client/exports";
 import { formatDate, formatNumber } from "../lib/format";
 import { consolidateRequests, desiredQuarter, volumeBy, volumeByEntity } from "../lib/consolidation";
 import { Metric, SectionTitle } from "./app-shell";
 
 function ConsolidationExportActions({ rows, requests }: { rows: ReturnType<typeof consolidateRequests>; requests: VfdRequest[] }) {
-  const [busy, setBusy] = useState<"excel" | "pdf" | null>(null);
+  const [busy, setBusy] = useState<"excel" | "pdf" | "zip" | null>(null);
   const [error, setError] = useState("");
 
-  async function run(format: "excel" | "pdf") {
+  async function run(format: "excel" | "pdf" | "zip") {
     if (busy) return;
     setBusy(format);
     setError("");
     try {
       if (format === "excel") await exportConsolidationExcel(rows, requests, "consolidation-vfd.xlsx");
-      else await exportConsolidationPdf(rows, requests, "consolidation-vfd.pdf");
+      else if (format === "pdf") await exportConsolidationPdf(rows, requests, "consolidation-vfd.pdf");
+      else await downloadArchive({ scope: "consolidated" });
     } catch {
       setError("Export impossible. Réessayez.");
     } finally {
@@ -28,6 +30,7 @@ function ConsolidationExportActions({ rows, requests }: { rows: ReturnType<typeo
   return <div className="export-actions">
     <button type="button" className="primary" disabled={Boolean(busy) || !rows.length} onClick={() => run("excel")}><span aria-hidden="true">XLS</span>{busy === "excel" ? "Préparation…" : "Exporter Excel"}</button>
     <button type="button" className="outline-button" disabled={Boolean(busy) || !rows.length} onClick={() => run("pdf")}><span aria-hidden="true">PDF</span>{busy === "pdf" ? "Préparation…" : "Exporter PDF"}</button>
+    <button type="button" className="outline-button" disabled={Boolean(busy) || !requests.length} onClick={() => run("zip")}><span aria-hidden="true">ZIP</span>{busy === "zip" ? "Préparation…" : "Télécharger toutes les commandes"}</button>
     {error && <small className="export-error" role="alert">{error}</small>}
   </div>;
 }

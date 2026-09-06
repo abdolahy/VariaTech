@@ -1,5 +1,5 @@
 import type { SheetData } from "write-excel-file/browser";
-import type { CatalogueItem, VfdRequest } from "../../../../lib/types";
+import type { VfdRequest } from "../../../../lib/types";
 import { safeSpreadsheetValue, type ConsolidatedRequirement } from "../lib/consolidation";
 import { formatDate, formatNumber, statusShort } from "../lib/format";
 
@@ -222,7 +222,7 @@ export async function exportConsolidationExcel(rows: ConsolidatedRequirement[], 
     ["Commentaire — commande", (request) => request.commandComment ?? ""],
     ["Commentaire — installation", (request) => request.installationComment ?? ""],
     ["Commentaire général", (request) => request.comments],
-    ["Solution VARIATECH", (request) => request.assignedProduct ?? "À définir"],
+    ["Commentaires par champ", (request) => Object.entries(request.fieldComments ?? {}).map(([key, value]) => `${key}: ${value}`).join(" | ")],
     ["Statut", (request) => statusShort[request.status]],
   ];
   const specificationHeader = specificationColumns.map(([label]) => ({
@@ -368,7 +368,7 @@ export async function exportConsolidationPdf(rows: ConsolidatedRequirement[], re
       ["Installation", `${request.installation} · ${formatNumber(request.ambientTemperatureC, 1)} °C · ${formatNumber(request.altitudeM)} m · Humidité ${formatNumber(request.ambientHumidityPercent ?? 0)} % · ${request.ipRating} · Dimensions : ${request.availableDimensions || "non renseignées"}`],
       ["Exploitation", `Quantité ${request.quantity} · Criticité ${request.criticality} · Échéance ${formatDate(request.desiredDate)} · Équipement ${request.equipmentState || "non renseigné"} · Arrêt possible ${yn(request.shutdownPossible)} · Mise en service ${yn(request.commissioning)} · Formation ${yn(request.training)} · Pièces de rechange ${yn(request.spareParts)}`],
       ["Options et contraintes", request.options.join(", ") || "Aucune option déclarée"],
-      ["Solution VARIATECH", request.assignedProduct || "À définir après qualification technique"],
+      ["Commentaires par champ", Object.entries(request.fieldComments ?? {}).map(([key, value]) => `${key}: ${value}`).join(" · ") || "Aucun commentaire par champ"],
       ["Commentaires par étape", [request.needComment, request.motorComment, request.vfdComment, request.commandComment, request.installationComment].filter(Boolean).join(" · ") || "Aucun commentaire d’étape"],
       ["Commentaire général", request.comments || "Aucun commentaire complémentaire"],
     ];
@@ -499,53 +499,4 @@ export async function exportRequestPdf(item: VfdRequest) {
     y += 3;
   });
   document.save(`${item.reference}-fiche-technique.pdf`);
-}
-
-export async function exportProductPdf(item: CatalogueItem, admin: boolean) {
-  const { jsPDF } = await import("jspdf");
-  const document = new jsPDF({ unit: "mm", format: "a4" });
-  document.setFillColor(8, 48, 41);
-  document.rect(0, 0, 210, 42, "F");
-  document.setTextColor(255, 255, 255);
-  document.setFont("helvetica", "bold");
-  document.setFontSize(10);
-  document.text("VARIATECH  /  VARIA DRIVE", 16, 11);
-  document.setFontSize(24);
-  document.text(item.reference, 16, 27);
-  document.setFont("helvetica", "normal");
-  document.setFontSize(10);
-  document.text(item.name, 16, 35);
-  const values: Array<[string, string]> = [
-    ["Puissance nominale", `${item.powerKw} kW`], ["Tension", `${item.voltageV} V`], ["Courant", `${item.currentA} A`],
-    ["Surcharge", `${item.overloadPercent} %`], ["Indice de protection", item.ipRating], ["Statut", item.status],
-    ["Protocoles", item.protocols.join(", ")], ["Applications", item.applications.join(", ")], ["Options", item.options.join(", ")],
-  ];
-  if (admin) {
-    values.push(
-      ["Référence partenaire — interne", item.partnerReference ?? "À définir"],
-      ["Modèle équivalent — interne", item.partnerModel ?? "À définir"],
-      ["Délai fournisseur — interne", item.supplierLeadTime ?? "À confirmer"],
-      ["Intégration — interne", item.integrationLevel ?? "À définir"],
-    );
-  }
-  let y = 57;
-  values.forEach(([label, value], index) => {
-    if (index % 2 === 0) {
-      document.setFillColor(246, 248, 247);
-      document.rect(16, y - 5, 178, 11, "F");
-    }
-    document.setTextColor(96, 112, 107);
-    document.setFont("helvetica", "normal");
-    document.setFontSize(8.5);
-    document.text(label, 19, y + 1);
-    document.setTextColor(27, 45, 39);
-    document.setFont("helvetica", "bold");
-    document.text(document.splitTextToSize(value, 95)[0] ?? "—", 95, y + 1);
-    y += 11;
-  });
-  document.setFont("helvetica", "normal");
-  document.setTextColor(105, 118, 114);
-  document.setFontSize(8);
-  document.text("Document généré depuis le référentiel VARIA Drive.", 16, 287);
-  document.save(`${item.reference}-fiche-produit.pdf`);
 }

@@ -4,10 +4,10 @@ Plateforme interne de recensement, qualification et consolidation des besoins en
 
 ## Périmètre
 
-- page publique aux couleurs VARIATECH avec catalogue exploratoire, inscription et connexion d’entreprise ;
+- page publique aux couleurs VARIATECH, inscription et connexion d’entreprise ;
 - portail Entité : saisie libre des caractéristiques VFD, commentaire contextuel à chaque étape, pièces jointes et suivi du workflow ;
 - portail VARIATECH : qualification, association d’une référence et consolidation des volumes ;
-- catalogue dynamique sans palier de puissance imposé ;
+- saisie technique libre sans palier de puissance imposé ;
 - exports Excel et PDF, fiches de demande et fiches produit téléchargeables ;
 - séparation serveur des informations entité et des données partenaire confidentielles ;
 - Netlify Database pour les données structurées et Netlify Blobs pour les documents ;

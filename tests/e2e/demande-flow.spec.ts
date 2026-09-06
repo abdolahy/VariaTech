@@ -115,7 +115,6 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Le bon variateur/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /VARIATECH Solutions/ }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /Explorer les solutions/ }).first()).toHaveAttribute("href", "/catalogue");
   await expect(page.getByRole("link", { name: /Créer un compte/ }).first()).toHaveAttribute("href", "/signup");
   await expect(page.getByRole("link", { name: /Se connecter/ }).first()).toHaveAttribute("href", "/login");
 
@@ -217,8 +216,6 @@ test("parcours complet entité, qualification administrateur et retour utilisate
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileNavigation = page.getByRole("navigation", { name: "Navigation mobile" });
   await expect(mobileNavigation).toBeVisible();
-  await mobileNavigation.getByRole("button", { name: "Catalogue" }).click();
-  await expect(page.getByText("Catalogue VFD dynamique")).toBeVisible();
   await page.getByRole("button", { name: "Nouvelle demande" }).click();
   await expect(page.getByRole("dialog", { name: "Demande de variateur de vitesse" })).toBeVisible();
   await page.keyboard.press("Escape");

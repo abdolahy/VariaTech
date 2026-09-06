@@ -10,7 +10,7 @@ export class ClientApiError extends Error {
 
 export async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 20_000);
+  const timer = window.setTimeout(() => controller.abort(), 45_000);
   const headers = new Headers(init.headers);
 
   if (init.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
@@ -46,4 +46,29 @@ export async function apiRequest<T>(url: string, init: RequestInit = {}): Promis
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+export async function downloadArchive(query: { reference: string } | { scope: "consolidated" }) {
+  const search = "reference" in query
+    ? `reference=${encodeURIComponent(query.reference)}`
+    : "scope=consolidated";
+  const response = await fetch(`/api/requests/archive?${search}`, {
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: string; requestId?: string };
+    throw new ClientApiError(body.error ?? "Le téléchargement ZIP a échoué.", response.status, body.requestId);
+  }
+  const blob = await response.blob();
+  const matched = /filename="([^"]+)"/i.exec(response.headers.get("content-disposition") ?? "");
+  const filename = matched?.[1] ?? ("reference" in query ? `${query.reference}-dossier.zip` : "varia-drive-commandes.zip");
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(href);
 }

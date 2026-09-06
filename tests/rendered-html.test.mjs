@@ -22,13 +22,6 @@ test("renders the current VARIA Drive landing page", async () => {
   assert.doesNotMatch(html, /Référence partenaire|Coût d’achat|OEM-|purchaseCost|partnerReference/);
 });
 
-test("renders the sanitized catalogue route without partner data", async () => {
-  const html = await render("/catalogue");
-  assert.match(html, /CATALOGUE TECHNIQUE/);
-  assert.match(html, /VDX-400-014/);
-  assert.doesNotMatch(html, /OEM-|purchaseCost|partnerReference|Coût d’achat/);
-});
-
 test("configures private application routes with Netlify security headers", async () => {
   const config = await readFile(new URL("../netlify.toml", import.meta.url), "utf8");
   assert.match(config, /X-Frame-Options = "DENY"/);

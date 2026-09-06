@@ -5,7 +5,7 @@ import {
   assertMutationRequest,
   authenticate,
   clientAddress,
-  SESSION_COOKIE,
+  sessionCookieHeader,
   sessionTokenFromRequest,
 } from "../../../lib/auth";
 import {
@@ -17,13 +17,11 @@ import {
 import { PASSWORD_ITERATIONS, verifyPassword } from "../../../lib/passwords";
 import { validateLogin } from "../../../lib/validation";
 
+export const runtime = "nodejs";
+export const maxDuration = 26;
+
 const DUMMY_SALT = "AAAAAAAAAAAAAAAAAAAAAA";
 const DUMMY_HASH = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-
-function sessionCookie(request: Request, token: string, maxAge = 28_800) {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`;
-}
 
 export async function GET(request: Request) {
   const requestId = crypto.randomUUID();
@@ -74,7 +72,7 @@ export async function POST(request: Request) {
       },
       requestId,
     });
-    response.headers.append("set-cookie", sessionCookie(request, session.token));
+    response.headers.append("set-cookie", sessionCookieHeader(request, session.token));
     return response;
   } catch (error) {
     return apiFailure(error, requestId);

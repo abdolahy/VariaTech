@@ -1,6 +1,6 @@
 import { apiFailure, json, readJson } from "../../../lib/api";
 import { ApiError, assertMutationRequest, authenticate, clientAddress, requireRole } from "../../../lib/auth";
-import { attachDocuments, catalogueReferenceExists, claimDocuments, createRequest, findRequestBySubmission, listRequests, recordAudit, removeFailedRequest, updateRequest } from "../../../lib/database";
+import { attachDocuments, claimDocuments, createRequest, findRequestBySubmission, listRequests, recordAudit, removeFailedRequest, updateRequest } from "../../../lib/database";
 import { publicRequest } from "../../../lib/privacy";
 import { validateNewRequest, validateRequestUpdate } from "../../../lib/validation";
 
@@ -67,17 +67,12 @@ export async function PATCH(request: Request) {
     const user = await authenticate(request);
     requireRole(user, "admin");
     const payload = validateRequestUpdate(await readJson(request));
-    if (payload.assignedProduct && !await catalogueReferenceExists(payload.assignedProduct)) {
-      throw new ApiError(400, "UNKNOWN_PRODUCT", "La référence VARIATECH sélectionnée n’existe pas dans le catalogue.");
-    }
     const updated = await updateRequest(payload.id, {
       ...(payload.status ? { status: payload.status } : {}),
-      ...(payload.assignedProduct !== undefined ? { assignedProduct: payload.assignedProduct || undefined } : {}),
     });
     if (!updated) return json({ error: "Demande introuvable.", code: "NOT_FOUND", requestId }, { status: 404 });
     await recordAudit(user, "request.updated", "vfd_request", updated.reference, clientAddress(request), {
       status: payload.status,
-      assignedProduct: payload.assignedProduct,
     });
     return json({ request: updated, requestId });
   } catch (error) {

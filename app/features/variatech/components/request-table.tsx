@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { RequestStatus, VfdRequest } from "../../../../lib/types";
+import { downloadArchive } from "../client/api";
 import { exportRequestsExcel, exportRequestsPdf } from "../client/exports";
 import { formatDate, formatNumber, statusShort } from "../lib/format";
 
@@ -44,22 +45,24 @@ export function RequestTable({ rows, onSelect, compact = false, admin = false }:
   );
 }
 
-export function ExportActions({ requests, baseName, title, primary = false }: {
+export function ExportActions({ requests, baseName, title, primary = false, zip = false }: {
   requests: VfdRequest[];
   baseName: string;
   title: string;
   primary?: boolean;
+  zip?: boolean;
 }) {
-  const [busy, setBusy] = useState<"excel" | "pdf" | null>(null);
+  const [busy, setBusy] = useState<"excel" | "pdf" | "zip" | null>(null);
   const [error, setError] = useState("");
 
-  async function run(format: "excel" | "pdf") {
+  async function run(format: "excel" | "pdf" | "zip") {
     if (busy) return;
     setBusy(format);
     setError("");
     try {
       if (format === "excel") await exportRequestsExcel(requests, `${baseName}.xlsx`);
-      else await exportRequestsPdf(requests, `${baseName}.pdf`, title);
+      else if (format === "pdf") await exportRequestsPdf(requests, `${baseName}.pdf`, title);
+      else await downloadArchive({ scope: "consolidated" });
     } catch {
       setError("Export impossible. Réessayez.");
     } finally {
@@ -75,6 +78,9 @@ export function ExportActions({ requests, baseName, title, primary = false }: {
       <button type="button" className="outline-button" disabled={Boolean(busy) || !requests.length} onClick={() => run("pdf")}>
         <span aria-hidden="true">PDF</span>{busy === "pdf" ? "Préparation…" : "Exporter PDF"}
       </button>
+      {zip && <button type="button" className="outline-button" disabled={Boolean(busy) || !requests.length} onClick={() => run("zip")}>
+        <span aria-hidden="true">ZIP</span>{busy === "zip" ? "Préparation…" : "Télécharger toutes les commandes"}
+      </button>}
       {error && <small className="export-error" role="alert">{error}</small>}
     </div>
   );

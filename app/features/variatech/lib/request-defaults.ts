@@ -60,6 +60,7 @@ export const blankRequest: NewVfdRequest = {
   commandComment: "",
   installationComment: "",
   comments: "Remplacement planifié lors du prochain arrêt. Installation existante à conserver autant que possible.",
+  fieldComments: {},
   options: [
     "Bypass",
     "Réactance réseau",

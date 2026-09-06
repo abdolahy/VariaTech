@@ -1,14 +1,14 @@
 import { ApiError } from "./errors";
 import { validatePasswordStrength } from "./passwords";
 import type { NewVfdRequest, RequestStatus } from "./types";
-import { REQUEST_STATUSES } from "./types";
+import { CONTROL_MODES, REQUEST_STATUSES, formatControlModes, selectedControlModes } from "./types";
 
 type UnknownRecord = Record<string, unknown>;
 
 const applications = new Set(["Pompe", "Ventilateur", "Convoyeur", "Compresseur", "Agitateur", "Scraper", "Autre"]);
 const needTypes = new Set(["Nouveau VFD", "Remplacement d’un VFD existant", "Retrofit", "Remplacement pour obsolescence", "Stock de sécurité", "Amélioration énergétique", "Autre"]);
 const motorTypes = new Set(["Asynchrone", "Synchrone", "Moteur à aimants permanents", "Autre"]);
-const controlModes = new Set(["V/f", "Vectoriel sans capteur", "Vectoriel avec codeur"]);
+const controlModes = new Set<string>(CONTROL_MODES);
 const commandLocations = new Set(["Locale", "Distante"]);
 const protocols = new Set(["Modbus RTU", "Modbus TCP", "Profibus", "Profinet", "Ethernet/IP", "Autre"]);
 const criticalities = new Set(["Faible", "Moyenne", "Haute", "Critique"]);
@@ -164,6 +164,16 @@ export function validateNewRequest(value: unknown): NewVfdRequest {
   if (options.some((option) => !technicalOptions.has(option))) {
     throw new ApiError(400, "VALIDATION_ERROR", "Une option technique transmise n’est pas autorisée.");
   }
+  const fieldCommentsInput = input.fieldComments === undefined ? {} : record(input.fieldComments);
+  const fieldComments = Object.fromEntries(Object.entries(fieldCommentsInput).map(([key, value]) => {
+    if (!/^[a-zA-Z][a-zA-Z0-9]{0,49}$/.test(key) || typeof value !== "string" || value.trim().length > 1_000) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Un commentaire de champ est invalide ou trop long.");
+    }
+    return [key, value.trim()];
+  }).filter(([, value]) => Boolean(value)));
+  if (Object.keys(fieldComments).length > 50) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Le nombre de commentaires de champs est invalide.");
+  }
 
   return {
     site: text(input, "site", { required: true, max: 100 }),
@@ -194,7 +204,17 @@ export function validateNewRequest(value: unknown): NewVfdRequest {
     overloadPercent: finiteNumber(input, "overloadPercent", 100, 300, 150),
     neutralSystem: text(input, "neutralSystem", { max: 80 }),
     motorCableLengthM: finiteNumber(input, "motorCableLengthM", 0, 100_000, 0),
-    controlMode: choice(input, "controlMode", controlModes, "Vectoriel sans capteur"),
+    controlMode: (() => {
+      const selected = selectedControlModes(
+        Array.isArray(input.controlMode)
+          ? (input.controlMode as string[])
+          : text(input, "controlMode", { required: true, max: 160, fallback: "Vectoriel sans capteur" }),
+      ).filter((mode) => controlModes.has(mode));
+      if (!selected.length) {
+        throw new ApiError(400, "VALIDATION_ERROR", "Sélectionnez au moins un mode de commande.");
+      }
+      return formatControlModes(selected);
+    })(),
     commandLocation: choice(input, "commandLocation", commandLocations, "Distante"),
     protocol: choice(input, "protocol", protocols, "Modbus TCP"),
     dcsController: text(input, "dcsController", { max: 160 }),
@@ -219,6 +239,7 @@ export function validateNewRequest(value: unknown): NewVfdRequest {
     commandComment: text(input, "commandComment", { max: 1_500 }),
     installationComment: text(input, "installationComment", { max: 1_500 }),
     comments: text(input, "comments", { max: 4_000 }),
+    fieldComments,
     options,
     documentIds,
   };
@@ -227,20 +248,13 @@ export function validateNewRequest(value: unknown): NewVfdRequest {
 export function validateRequestUpdate(value: unknown) {
   const input = record(value);
   const id = integer(input, "id", 1, Number.MAX_SAFE_INTEGER);
-  const result: { id: number; status?: RequestStatus; assignedProduct?: string } = { id };
+  const result: { id: number; status?: RequestStatus } = { id };
   if (input.status !== undefined) {
     const status = text(input, "status", { required: true, max: 80 }) as RequestStatus;
     if (!REQUEST_STATUSES.includes(status)) throw new ApiError(400, "VALIDATION_ERROR", "Le statut demandé est invalide.");
     result.status = status;
   }
-  if (input.assignedProduct !== undefined) {
-    const assignedProduct = text(input, "assignedProduct", { max: 80 });
-    if (assignedProduct && !/^VDX-[A-Z0-9-]{3,40}$/.test(assignedProduct)) {
-      throw new ApiError(400, "VALIDATION_ERROR", "La référence VARIATECH est invalide.");
-    }
-    result.assignedProduct = assignedProduct;
-  }
-  if (result.status === undefined && result.assignedProduct === undefined) {
+  if (result.status === undefined) {
     throw new ApiError(400, "VALIDATION_ERROR", "Aucune modification valide n’a été fournie.");
   }
   return result;

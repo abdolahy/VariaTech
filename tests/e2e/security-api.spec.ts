@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { blankRequest } from "../../app/features/variatech/lib/request-defaults";
-import { mutationHeaders, TEST_PASSWORD } from "./auth-helpers";
+import { loginAdminThroughApi, mutationHeaders, TEST_PASSWORD } from "./auth-helpers";
 
 function requestMutationHeaders() {
   return { ...mutationHeaders, "x-idempotency-key": crypto.randomUUID() };
@@ -53,7 +53,7 @@ test("applique les frontières de sécurité et la validation des API", async ({
   });
   expect(login.status()).toBe(200);
   expect(login.headers()["set-cookie"]).toContain("HttpOnly");
-  expect(login.headers()["set-cookie"]).toContain("SameSite=Strict");
+  expect(login.headers()["set-cookie"]).toMatch(/SameSite=Lax/i);
 
   const requestPayload = {
     ...blankRequest,
@@ -94,17 +94,18 @@ test("applique les frontières de sécurité et la validation des API", async ({
     expect(item).not.toHaveProperty("purchaseCost");
   }
 
-  const catalogueResponse = await page.request.get("/api/catalogue");
-  expect(catalogueResponse.status()).toBe(200);
-  const catalogueBody = await catalogueResponse.json() as { items: Array<Record<string, unknown>> };
-  for (const item of catalogueBody.items) {
-    expect(item).not.toHaveProperty("partnerReference");
-    expect(item).not.toHaveProperty("purchaseCost");
-  }
+  const archiveDenied = await page.request.get("/api/requests/archive?scope=consolidated");
+  expect(archiveDenied.status()).toBe(403);
 
   const forbiddenUpdate = await page.request.patch("/api/requests", {
     headers: mutationHeaders,
     data: { id: requestsBody.requests[0].id, status: "Validée" },
   });
   expect(forbiddenUpdate.status()).toBe(403);
+
+  await loginAdminThroughApi(page);
+  const consolidatedZip = await page.request.get("/api/requests/archive?scope=consolidated");
+  expect(consolidatedZip.status()).toBe(200);
+  expect(consolidatedZip.headers()["content-type"]).toContain("zip");
+  expect((await consolidatedZip.body()).subarray(0, 2).toString()).toBe("PK");
 });

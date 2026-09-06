@@ -1,15 +1,27 @@
 import { getConnectionString } from "@netlify/database";
 import postgres, { type Sql } from "postgres";
+import { ApiError } from "./errors";
 import { hashPassword, hashSessionToken, randomSessionToken, validatePasswordStrength } from "./passwords";
-import type { CatalogueItem, PersistedNewVfdRequest, RequestStatus, SessionUser, VfdRequest } from "./types";
+import { INITIAL_SCHEMA_SQL } from "./schema";
+import type { PersistedNewVfdRequest, RequestStatus, SessionUser, VfdRequest } from "./types";
 import type { SignupInput } from "./validation";
 
 let client: Sql | undefined;
 let ready: Promise<void> | undefined;
+let adminSeed: Promise<void> | undefined;
 
 function databaseUrl() {
-  if (process.env.NETLIFY_DB_URL) return process.env.NETLIFY_DB_URL;
-  return getConnectionString();
+  const configured = process.env.NETLIFY_DB_URL || process.env.NETLIFY_DATABASE_URL;
+  if (configured) return configured;
+  try {
+    return getConnectionString();
+  } catch {
+    throw new ApiError(
+      503,
+      "DATABASE_UNAVAILABLE",
+      "La base de données n’est pas encore disponible. Réessayez dans un instant.",
+    );
+  }
 }
 
 export function database() {
@@ -24,36 +36,72 @@ export function database() {
 
 const SUPER_ADMIN_EMAIL = "ayoub.louizat@ocpgroup.ma";
 
-async function seedSuperAdmin() {
-  const password = process.env.SUPER_ADMIN_PASSWORD;
-  if (!password) return;
+async function ensureSchema() {
   const sql = database();
-  const credential = await hashPassword(validatePasswordStrength(password, SUPER_ADMIN_EMAIL));
-  await sql`INSERT INTO user_accounts (
-    full_name, email, entity, function_title, phone, role,
-    password_hash, password_salt, password_iterations, status
-  ) VALUES (
-    'Ayoub Louizat', ${SUPER_ADMIN_EMAIL}, 'VARIATECH Solutions',
-    'Super administrateur', '', 'admin', ${credential.hash},
-    ${credential.salt}, ${credential.iterations}, 'active'
-  )
-  ON CONFLICT (email) DO UPDATE SET
-    full_name = EXCLUDED.full_name,
-    entity = EXCLUDED.entity,
-    function_title = EXCLUDED.function_title,
-    role = 'admin',
-    password_hash = EXCLUDED.password_hash,
-    password_salt = EXCLUDED.password_salt,
-    password_iterations = EXCLUDED.password_iterations,
-    status = 'active',
-    updated_at = CURRENT_TIMESTAMP`;
+  const [table] = await sql`
+    SELECT 1 AS found
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'user_accounts'
+    LIMIT 1`;
+  if (table?.found) return;
+  for (const statement of INITIAL_SCHEMA_SQL.split(";").map((part) => part.trim()).filter(Boolean)) {
+    await sql.unsafe(statement);
+  }
+}
+
+async function seedSuperAdmin() {
+  const password = process.env.SUPER_ADMIN_PASSWORD?.trim().replace(/^["']|["']$/g, "");
+  if (!password) return;
+  adminSeed ??= (async () => {
+    const sql = database();
+    const [existing] = await sql`SELECT id FROM user_accounts WHERE email = ${SUPER_ADMIN_EMAIL} LIMIT 1`;
+    if (existing && process.env.SUPER_ADMIN_FORCE_RESET !== "1") return;
+    const credential = await hashPassword(validatePasswordStrength(password, SUPER_ADMIN_EMAIL));
+    await sql`INSERT INTO user_accounts (
+      full_name, email, entity, function_title, phone, role,
+      password_hash, password_salt, password_iterations, status
+    ) VALUES (
+      'Ayoub Louizat', ${SUPER_ADMIN_EMAIL}, 'VARIATECH Solutions',
+      'Super administrateur', '', 'admin', ${credential.hash},
+      ${credential.salt}, ${credential.iterations}, 'active'
+    )
+    ON CONFLICT (email) DO UPDATE SET
+      full_name = EXCLUDED.full_name,
+      entity = EXCLUDED.entity,
+      function_title = EXCLUDED.function_title,
+      role = 'admin',
+      password_hash = EXCLUDED.password_hash,
+      password_salt = EXCLUDED.password_salt,
+      password_iterations = EXCLUDED.password_iterations,
+      status = 'active',
+      updated_at = CURRENT_TIMESTAMP`;
+  })().catch((error) => {
+    adminSeed = undefined;
+    throw error;
+  });
+  return adminSeed;
+}
+
+function wrapDatabaseError(error: unknown): never {
+  if (error instanceof ApiError) throw error;
+  const message = error instanceof Error ? error.message : String(error);
+  if (/ECONNREFUSED|timeout|not been configured|password authentication|database .* does not exist|MissingDatabaseConnectionError/i.test(message)) {
+    throw new ApiError(503, "DATABASE_UNAVAILABLE", "La base de données n’est pas encore disponible. Réessayez dans un instant.");
+  }
+  throw error;
 }
 
 export function ensureDatabase() {
-  ready ??= seedSuperAdmin().catch((error) => {
-    ready = undefined;
-    throw error;
-  });
+  ready ??= ensureSchema()
+    .then(() => {
+      void seedSuperAdmin().catch((error) => {
+        console.error("Super admin seed failed", error);
+      });
+    })
+    .catch((error) => {
+      ready = undefined;
+      wrapDatabaseError(error);
+    });
   return ready;
 }
 
@@ -68,7 +116,7 @@ function rowToRequest(row: Record<string, unknown>): VfdRequest {
     id: Number(row.id),
     reference: String(row.reference),
     status: String(row.status) as RequestStatus,
-    assignedProduct: row.assigned_product ? String(row.assigned_product) : undefined,
+    fieldComments: payload.fieldComments ?? {},
     updatedAt: timestamp(row.updated_at),
   };
 }
@@ -130,12 +178,12 @@ export async function createRequest(input: PersistedNewVfdRequest, submissionId:
     const [row] = await sql`INSERT INTO vfd_requests (
       reference, status, site, entity, workshop, application, need_type,
       motor_power_kw, nominal_voltage_v, quantity, criticality, desired_date,
-      requester_email, submission_id, assigned_product, payload, created_at, updated_at
+      requester_email, submission_id, payload, created_at, updated_at
     ) VALUES (
       ${reference}, ${full.status}, ${full.site}, ${full.entity}, ${full.workshop},
       ${full.application}, ${full.needType}, ${full.motorPowerKw}, ${full.nominalVoltageV},
       ${full.quantity}, ${full.criticality}, ${full.desiredDate}, ${full.email},
-      ${submissionId}, NULL, ${JSON.stringify(full)}, ${now}, ${now}
+      ${submissionId}, ${JSON.stringify(full)}, ${now}, ${now}
     ) RETURNING *`;
     if (!row) throw new Error("Request insert failed");
     return { request: rowToRequest(row), created: true };
@@ -173,7 +221,7 @@ export async function removeFailedRequest(reference: string) {
   await database()`DELETE FROM vfd_requests WHERE reference = ${reference}`;
 }
 
-export async function updateRequest(id: number, updates: Partial<Pick<VfdRequest, "status" | "assignedProduct">>) {
+export async function updateRequest(id: number, updates: Partial<Pick<VfdRequest, "status">>) {
   await ensureDatabase();
   const sql = database();
   const [current] = await sql`SELECT * FROM vfd_requests WHERE id = ${id} LIMIT 1`;
@@ -181,27 +229,11 @@ export async function updateRequest(id: number, updates: Partial<Pick<VfdRequest
   const request = { ...rowToRequest(current), ...updates, updatedAt: new Date().toISOString() } as VfdRequest;
   const [row] = await sql`UPDATE vfd_requests
     SET status = ${request.status},
-        assigned_product = ${request.assignedProduct ?? null},
         payload = ${JSON.stringify(request)},
         updated_at = ${request.updatedAt}
     WHERE id = ${id}
     RETURNING *`;
   return row ? rowToRequest(row) : null;
-}
-
-export async function listCatalogue(): Promise<CatalogueItem[]> {
-  await ensureDatabase();
-  const rows = await database()`SELECT * FROM catalogue_items ORDER BY power_kw ASC`;
-  return rows.map((row) => ({
-    ...(typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload),
-    id: Number(row.id),
-  } as CatalogueItem));
-}
-
-export async function catalogueReferenceExists(reference: string) {
-  await ensureDatabase();
-  const rows = await database()`SELECT 1 AS found FROM catalogue_items WHERE reference = ${reference} LIMIT 1`;
-  return Boolean(rows[0]?.found);
 }
 
 export type StoredUserAccount = {
@@ -230,6 +262,7 @@ function rowToUserAccount(row: Record<string, unknown>): StoredUserAccount {
 
 export async function findUserAccountByEmail(email: string) {
   await ensureDatabase();
+  if (email.trim().toLowerCase() === SUPER_ADMIN_EMAIL) await seedSuperAdmin();
   const [row] = await database()`SELECT id, full_name, email, entity, role,
       password_hash, password_salt, password_iterations
     FROM user_accounts
@@ -241,7 +274,7 @@ export async function findUserAccountByEmail(email: string) {
 export async function registerEntityAccount(input: SignupInput) {
   await ensureDatabase();
   const credential = await hashPassword(input.password);
-  const result = await database()`INSERT INTO user_accounts (
+  const [row] = await database()`INSERT INTO user_accounts (
       full_name, email, entity, function_title, phone, role,
       password_hash, password_salt, password_iterations, status
     ) VALUES (
@@ -249,8 +282,10 @@ export async function registerEntityAccount(input: SignupInput) {
       ${input.phone}, 'entity', ${credential.hash}, ${credential.salt},
       ${credential.iterations}, 'active'
     )
-    ON CONFLICT (email) DO NOTHING`;
-  return result.count === 1;
+    ON CONFLICT (email) DO NOTHING
+    RETURNING id, full_name, email, entity, role,
+      password_hash, password_salt, password_iterations`;
+  return row ? rowToUserAccount(row) : null;
 }
 
 export async function createUserSession(accountId: number) {

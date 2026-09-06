@@ -7,6 +7,29 @@ export { ApiError } from "./errors";
 export const ENTITY_EMAIL_DOMAIN = "ocpgroup.ma";
 export const SUPER_ADMIN_EMAIL = "ayoub.louizat@ocpgroup.ma";
 export const SESSION_COOKIE = "varia_session";
+export const SESSION_MAX_AGE_SECONDS = 28_800;
+
+function firstHeader(request: Request, name: string) {
+  return request.headers.get(name)?.split(",")[0]?.trim() || "";
+}
+
+export function publicOrigin(request: Request) {
+  const host = firstHeader(request, "x-forwarded-host") || firstHeader(request, "host") || new URL(request.url).host;
+  const proto = firstHeader(request, "x-forwarded-proto") || new URL(request.url).protocol.replace(":", "") || "https";
+  return `${proto}://${host}`;
+}
+
+function cookieSecureFlag(request: Request) {
+  return publicOrigin(request).startsWith("https:") ? "; Secure" : "";
+}
+
+export function sessionCookieHeader(request: Request, token: string, maxAge = SESSION_MAX_AGE_SECONDS) {
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${cookieSecureFlag(request)}`;
+}
+
+export function expiredSessionCookieHeader(request: Request) {
+  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly${cookieSecureFlag(request)}`;
+}
 
 function parseEntityMap(value?: string) {
   if (!value) return {} as Record<string, string>;
@@ -38,7 +61,7 @@ export function sessionTokenFromRequest(request: Request) {
 export function assertAllowedEmailDomain(email: string) {
   const domain = email.trim().toLowerCase().split("@")[1] ?? "";
   if (domain !== ENTITY_EMAIL_DOMAIN) {
-    throw new ApiError(403, "EMAIL_DOMAIN_NOT_ALLOWED", `Seules les adresses @${ENTITY_EMAIL_DOMAIN} sont autorisées.`);
+    throw new ApiError(403, "EMAIL_DOMAIN_NOT_ALLOWED", `Utilisez une adresse professionnelle @${ENTITY_EMAIL_DOMAIN}. Les adresses Gmail ou personnelles ne sont pas acceptées.`);
   }
 }
 
@@ -69,7 +92,7 @@ export function assertMutationRequest(request: Request) {
     throw new ApiError(403, "REQUEST_VERIFICATION_FAILED", "En-tête de vérification manquant.");
   }
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
+  if (origin && origin !== publicOrigin(request) && origin !== new URL(request.url).origin) {
     throw new ApiError(403, "ORIGIN_MISMATCH", "Origine de la requête invalide.");
   }
 }
