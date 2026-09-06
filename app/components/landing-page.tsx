@@ -27,11 +27,10 @@ export function LandingPage() {
 
         <section className="vd-hero">
           <div className="vd-hero-visual" aria-hidden="true">
-            <video className="vd-hero-film" autoPlay muted loop playsInline preload="metadata" poster="/variatech-industrial-poster.jpg">
-              <source src="/variatech-industrial-motion-mobile.mp4" type="video/mp4" media="(max-width: 600px)" />
-              <source src="/variatech-industrial-motion.mp4" type="video/mp4" />
-            </video>
-            <div className="vd-film-shade" />
+            <svg className="vd-hero-mark" viewBox="0 0 240 140" fill="none">
+              <path d="M18 18h78L58 122H18L56 18Z" fill="#073d73" />
+              <path d="M94 18h128L144 122H82L168 18Z" fill="#46b51f" />
+            </svg>
           </div>
 
           <div className="vd-hero-copy">

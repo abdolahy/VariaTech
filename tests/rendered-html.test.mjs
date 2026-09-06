@@ -30,10 +30,9 @@ test("renders the VARIA Drive landing page", async () => {
   assert.match(html, /Le bon variateur/);
   assert.match(html, /href="\/catalogue"/);
   assert.match(html, /Une lecture commune des besoins/i);
-  assert.match(html, /variatech-industrial-motion\.mp4/);
-  assert.match(html, /variatech-industrial-motion-mobile\.mp4/);
-  assert.match(html, /variatech-industrial-poster\.jpg/);
   assert.match(html, /variatech-logo\.jpeg/);
+  assert.doesNotMatch(html, /variatech-industrial-motion/);
+  assert.doesNotMatch(html, /variatech-industrial-poster/);
   assert.match(html, /href="\/login"/);
   assert.match(html, /href="\/signup"/);
   assert.match(html, /Créer mon espace/);
