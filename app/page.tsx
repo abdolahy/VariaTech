@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function Home() {
-  return <LandingPage concept={2} />;
+  return <LandingPage concept={3} />;
 }
