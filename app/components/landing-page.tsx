@@ -19,7 +19,7 @@ function Header({ active, dark = false }: { active: Concept; dark?: boolean }) {
   return (
     <header className={`lp-header ${dark ? "is-dark" : ""}`}>
       <Link href={routes[active]} aria-label="VARIATECH — Accueil" className="lp-brand"><CompanyLogo priority className="lp-logo" /><span>VARIA Drive</span></Link>
-      <nav aria-label="Navigation principale"><a href="#solution">Solution</a><a href="#parcours">Parcours</a><Link href="/catalogue">Catalogue</Link></nav>
+      <nav aria-label="Navigation principale"><a href="#solution">Solution</a><a href="#parcours">Parcours</a></nav>
       <div className="lp-header-actions"><Link href="/login" className="lp-login">Connexion</Link><Link href="/signup" className="lp-button">Déclarer un besoin <span aria-hidden="true">↗</span></Link></div>
     </header>
   );
@@ -39,7 +39,7 @@ function ConceptOne() {
             <p className="lp-eyebrow"><i /> Plateforme de qualification VFD</p>
             <h1>Le bon variateur.<br /><em>Pour le vrai besoin.</em></h1>
             <p className="one-lede">Une plateforme commune aux équipes terrain et aux experts VARIATECH pour recenser, qualifier et consolider chaque besoin en variation de vitesse.</p>
-            <div className="lp-actions"><Link href="/signup" className="lp-button">Créer une demande <Arrow /></Link><Link href="/catalogue" className="lp-text-link">Explorer le catalogue <span>→</span></Link></div>
+            <div className="lp-actions"><Link href="/signup" className="lp-button">Créer une demande <Arrow /></Link></div>
           </div>
           <div className="one-console" aria-label="Aperçu d’un dossier de qualification">
             <div className="console-top"><span>VARIA / DRIVE</span><b><i /> SYSTÈME ACTIF</b></div>
@@ -64,7 +64,7 @@ function ConceptTwo() {
   return (
     <main className="lp lp-two">
       <div className="two-shell"><Header active={1} />
-        <section className="two-hero"><div className="two-index"><span>01—04</span><i /></div><div className="two-copy"><p className="lp-eyebrow dark"><i /> VARIA Drive / Jorf Lasfar</p><h1>Chaque moteur a<br />une histoire précise.</h1><p>VARIA Drive donne aux équipes industrielles un langage commun pour transformer une réalité terrain en choix de variateur fiable.</p><div className="lp-actions"><Link href="/signup" className="lp-button">Raconter mon besoin <Arrow /></Link><Link href="/catalogue" className="lp-text-link">Voir les solutions <span>→</span></Link></div></div><aside className="two-media"><div className="two-photo"><Image src="/varia-drive-plant.png" alt="Technicien inspectant des armoires de variateurs dans une installation industrielle" fill priority sizes="340px" /><span><i /> SITE EN LIGNE</span></div><div className="two-note"><span>LE PRINCIPE</span><p>On ne choisit pas une puissance dans une liste. On décrit l’installation telle qu’elle existe.</p><div><strong>400 V</strong><small>Tension réelle</small></div><div><strong>37 kW</strong><small>Puissance plaque</small></div></div></aside></section>
+        <section className="two-hero"><div className="two-index"><span>01—04</span><i /></div><div className="two-copy"><p className="lp-eyebrow dark"><i /> VARIA Drive / Jorf Lasfar</p><h1>Chaque moteur a<br />une histoire précise.</h1><p>VARIA Drive donne aux équipes industrielles un langage commun pour transformer une réalité terrain en choix de variateur fiable.</p><div className="lp-actions"><Link href="/signup" className="lp-button">Raconter mon besoin <Arrow /></Link></div></div><aside className="two-media"><div className="two-photo"><Image src="/varia-drive-plant.png" alt="Technicien inspectant des armoires de variateurs dans une installation industrielle" fill priority sizes="340px" /><span><i /> SITE EN LIGNE</span></div><div className="two-note"><span>LE PRINCIPE</span><p>On ne choisit pas une puissance dans une liste. On décrit l’installation telle qu’elle existe.</p><div><strong>400 V</strong><small>Tension réelle</small></div><div><strong>37 kW</strong><small>Puissance plaque</small></div></div></aside></section>
       </div>
       <section className="two-story" id="solution"><div className="two-statement"><span>Une plateforme.<br />Deux expertises.</span><h2>Le terrain connaît la machine.<br /><em>VARIATECH connaît la solution.</em></h2></div><div className="two-columns"><article><span>ESPACE ENTITÉ</span><h3>Décrire sans approximation.</h3><p>Usage, plaque moteur, réseau, environnement, commande, pièces jointes et calendrier : toute l’information utile reste au même endroit.</p><Link href="/signup">Créer mon espace <Arrow /></Link></article><article><span>ESPACE VARIATECH</span><h3>Décider avec le contexte.</h3><p>Qualification, commentaires, association d’une référence et consolidation des volumes donnent une décision argumentée et traçable.</p><Link href="/login">Accéder à la plateforme <Arrow /></Link></article></div></section>
       <section className="two-steps" id="parcours"><header><span>LE PARCOURS</span><h2>Simple à suivre.<br />Rigoureux par nature.</h2></header><ol><li><b>01</b><span><strong>Cadrer</strong><small>Application & criticité</small></span><i>→</i></li><li><b>02</b><span><strong>Documenter</strong><small>Moteur & installation</small></span><i>→</i></li><li><b>03</b><span><strong>Qualifier</strong><small>Analyse & référence</small></span><i>→</i></li><li><b>04</b><span><strong>Piloter</strong><small>Statut & consolidation</small></span></li></ol></section>
@@ -84,7 +84,7 @@ function ConceptThree() {
             <p className="lp-eyebrow"><i /> Industrial drive intelligence</p>
             <h1>Du besoin<br /><span>à la bonne fréquence.</span></h1>
             <p>Recensez les données terrain. Qualifiez avec les experts. Consolidez les besoins VFD de Jorf Lasfar dans un seul système.</p>
-            <div className="lp-actions"><Link href="/signup" className="lp-button">Lancer une demande <Arrow /></Link><Link href="/catalogue" className="lp-text-link">Catalogue technique <span>→</span></Link></div>
+            <div className="lp-actions"><Link href="/signup" className="lp-button">Lancer une demande <Arrow /></Link></div>
           </div>
         </section>
         <div className="three-ticker"><span>400 / 690 V</span><i /><span>Valeurs exactes</span><i /><span>Pièces jointes</span><i /><span>Exports Excel & PDF</span><i /><span>Journal d’audit</span></div>
