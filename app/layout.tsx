@@ -20,7 +20,7 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export const viewport: Viewport = { themeColor: "#052d57", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#04141f", colorScheme: "light dark" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="fr"><body className={`${sans.variable} ${mono.variable}`}>{children}</body></html>;
