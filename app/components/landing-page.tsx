@@ -87,10 +87,8 @@ function ConceptThree() {
             <div className="lp-actions"><Link href="/signup" className="lp-button">Lancer une demande <Arrow /></Link></div>
           </div>
         </section>
-        <div className="three-ticker"><span>400 / 690 V</span><i /><span>Valeurs exactes</span><i /><span>Pièces jointes</span><i /><span>Exports Excel & PDF</span><i /><span>Journal d’audit</span></div>
       </div>
-      <section className="three-platform" id="solution"><div className="three-platform-head"><p>01 / LA PLATEFORME</p><h2>Un système de décision,<br />pas un simple formulaire.</h2></div><div className="three-capabilities"><article><b>INPUT</b><span>01</span><h3>La réalité terrain entre sans perte.</h3><p>Caractéristiques moteur, environnement, commande et documents techniques.</p></article><article><b>PROCESS</b><span>02</span><h3>L’expertise qualifie chaque détail.</h3><p>Échanges contextuels, compléments et analyse par l’équipe VARIATECH.</p></article><article><b>OUTPUT</b><span>03</span><h3>La décision devient exploitable.</h3><p>Référence associée, statut partagé, volumes consolidés et exports.</p></article></div></section>
-      <section className="three-path" id="parcours"><div><span>DU TERRAIN À LA DÉCISION</span><h2>4 étapes.<br />0 donnée perdue.</h2></div><ol><li><b>01</b> Cadrer l’usage</li><li><b>02</b> Décrire le moteur</li><li><b>03</b> Qualifier la demande</li><li><b>04</b> Piloter les volumes</li></ol></section><section className="three-cta"><span>VARIA / DRIVE</span><h2>Votre prochain besoin<br />commence ici.</h2><Link href="/signup">Créer une demande <Arrow /></Link></section><Footer dark />
+      <section className="three-path" id="solution"><div id="parcours"><span>DU TERRAIN À LA DÉCISION</span><h2>4 étapes.<br />0 donnée perdue.</h2></div><ol><li><b>01</b> Cadrer l’usage</li><li><b>02</b> Décrire le moteur</li><li><b>03</b> Qualifier la demande</li><li><b>04</b> Piloter les volumes</li></ol></section><section className="three-cta"><span>VARIA / DRIVE</span><h2>Votre prochain besoin<br />commence ici.</h2><Link href="/signup">Créer une demande <Arrow /></Link></section><Footer dark />
     </main>
   );
 }
