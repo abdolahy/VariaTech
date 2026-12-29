@@ -47,3 +47,8 @@ yarn-error.log*
 /outputs/
 /work/
 *.tsbuildinfo
+
+# local design captures and login helpers
+/.artifacts/
+NETLIFY-*.txt
+netlify-login-qr.png

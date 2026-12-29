@@ -3,6 +3,14 @@
 Date de revue : 2 septembre 2026
 Périmètre : interface web, routes API, authentification, autorisations, validation, pièces jointes, persistance, dépendances et configuration Netlify.
 
+> Cette revue décrit la version du 2 septembre 2026 et n’a pas été refaite depuis. L’application a changé entre-temps :
+>
+> - les champs partenaire et le référentiel produit ont été retirés de l’application ;
+> - le cookie de session utilise `SameSite=Lax`, et non `Strict` ;
+> - les en-têtes HTTP actifs sont ceux de `netlify.toml`, qui ne définit ni CSP ni HSTS ;
+> - il n’existe plus de mode de test lié à `ENVIRONMENT` ;
+> - l’audit npm doit être relancé, car des vulnérabilités ont été publiées depuis.
+
 ## Résultat
 
 Les défauts critiques relevés dans la première version ont été corrigés : le rôle n’est plus choisi librement dans le navigateur, les données partenaire sont filtrées sur le serveur et aucun enregistrement n’est simulé lorsque l’API échoue. La compilation, le typage, le lint et les tests automatisés passent. L’audit des dépendances exécutées en production ne signale aucune vulnérabilité connue.

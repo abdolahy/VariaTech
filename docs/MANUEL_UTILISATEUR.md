@@ -7,11 +7,11 @@ Ce manuel décrit le parcours destiné aux entités de Jorf Lasfar : connexion, 
 ## 1. Accéder au portail
 
 1. Ouvrir l’adresse de VARIA Drive communiquée par VARIATECH.
-2. Sélectionner **Se connecter**.
+2. Sélectionner **Connexion**.
 3. Saisir l’adresse professionnelle et le mot de passe VARIA Drive.
 4. Vérifier que le nom et l’entité affichés dans le menu correspondent au demandeur.
 
-Si aucun compte VARIA Drive n’existe encore, sélectionner **Créer un compte**. L’inscription accepte uniquement une adresse se terminant exactement par `@ocpgroup.ma`, demande un mot de passe robuste et crée immédiatement le compte. Le mot de passe n’est jamais conservé en clair : seul son dérivé cryptographique avec sel aléatoire est stocké.
+Si aucun compte VARIA Drive n’existe encore, sélectionner **S’inscrire**. L’inscription accepte uniquement une adresse se terminant exactement par `@ocpgroup.ma`, demande un mot de passe robuste et crée immédiatement le compte. Le mot de passe n’est jamais conservé en clair : seul son dérivé cryptographique avec sel aléatoire est stocké.
 
 L’adresse directe du portail est `/portal`. Un compte VARIATECH administrateur doit utiliser `/admin`.
 
@@ -23,19 +23,18 @@ Avant la connexion, la page publique présente VARIA Drive et le parcours de dé
 
 La vue d’ensemble présente :
 
-- le nombre de demandes actives ;
-- le nombre total de VFD recensés ;
-- la puissance cumulée, calculée avec les quantités ;
-- les demandes déjà validées ;
-- les demandes récentes et leur statut.
+- les dossiers ouverts ;
+- les demandes en qualification ;
+- les compléments attendus de votre part ;
+- les demandes validées.
 
-Les valeurs de puissance sont celles saisies par les demandeurs. Aucun palier de puissance n’est imposé.
+La cloche en haut de l’écran signale les demandes mises à jour par VARIATECH.
 
 ## 3. Créer une demande VFD
 
 Cliquer sur **Nouvelle demande** puis compléter les cinq étapes.
 
-Chaque champ peut recevoir un commentaire facultatif depuis la zone **Commentaires par champ**. Ces précisions sont visibles dans la fiche de qualification et dans les exports. Le champ **Commentaires complémentaires** de la dernière étape reste réservé à une synthèse générale.
+Chaque étape se termine par un commentaire facultatif. Ces précisions sont visibles dans la fiche de la demande. Le champ **Commentaires complémentaires** de la dernière étape reste réservé à une synthèse générale.
 
 ### Étape 1 — Besoin
 
@@ -87,7 +86,7 @@ La fiche contient :
 | En vérification | Les informations sont contrôlées. |
 | Complément requis | Une information ou une pièce doit être ajoutée. |
 | Qualification technique | VARIATECH analyse la solution adaptée. |
-| Solution proposée | Une référence VARIATECH est associée. |
+| Solution proposée | Une solution est proposée pour ce besoin. |
 | Validée | Les spécifications sont validées. |
 | Offre préparée | La préparation commerciale est terminée. |
 | Commande confirmée | La commande a été obtenue. |
@@ -100,7 +99,7 @@ Dans **Mes demandes**, les résultats filtrés peuvent être exportés :
 - au format Excel `.xlsx` pour le traitement des données ;
 - au format PDF pour partage ou archivage.
 
-## 7. Bonnes pratiques de saisie
+## 6. Bonnes pratiques de saisie
 
 - utiliser le tag exact présent sur les schémas et l’équipement ;
 - recopier les valeurs de la plaque sans arrondir ;
@@ -109,8 +108,8 @@ Dans **Mes demandes**, les résultats filtrés peuvent être exportés :
 - indiquer les contraintes d’arrêt, d’encombrement et d’environnement ;
 - vérifier la quantité et la date souhaitée avant soumission.
 
-## 8. Assistance et déconnexion
+## 7. Assistance et déconnexion
 
-Le lien **Centre d’aide** ouvre un message destiné au support VARIATECH. Le lien **Se déconnecter** ferme la session d’entreprise.
+Le lien **Assistance** ouvre un message destiné au support VARIATECH. Le lien **Se déconnecter** ferme la session d’entreprise.
 
 En cas d’accès refusé, vérifier que le bon espace a été choisi et que le compte professionnel est rattaché à une entité autorisée.

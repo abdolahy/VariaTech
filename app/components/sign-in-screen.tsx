@@ -29,7 +29,7 @@ export function SignInScreen() {
       });
       const body = await response.json().catch(() => ({})) as { error?: string; user?: { role: "entity" | "admin" } };
       if (!response.ok) throw new Error(body.error ?? "Connexion impossible.");
-      window.location.assign(body.user?.role === "admin" ? "/admin" : "/portal"); // eslint-disable-line @next/next/no-location-assign-relative-destination
+      window.location.assign(body.user?.role === "admin" ? "/admin" : "/portal");
     } catch (loginError) {
       setError(loginError instanceof Error && loginError.message ? loginError.message : "Connexion impossible.");
       setBusy(false);
