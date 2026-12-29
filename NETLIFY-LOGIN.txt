@@ -1,1 +1,0 @@
-https://app.netlify.com/authorize?response_type=ticket&ticket=67f2f6c64a43ad17483aa0675b4889f1

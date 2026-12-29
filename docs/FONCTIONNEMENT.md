@@ -21,21 +21,22 @@ Inscription / connexion d’entreprise
 | --- | --- |
 | `/` | Présentation concise de VARIATECH et du parcours Entité. |
 | `/login` | Authentification d’entreprise. |
-| `/signup` | Création directe d’un compte entité, liée à l’identité d’entreprise. |
+| `/signup` | Création directe d’un compte entité. |
 | `/portal` | Portail destiné aux entités. |
 | `/admin` | Administration VARIATECH. |
 | `/logout` | Fermeture de la session et retour à la connexion. |
 | `/api/session` | Connexion par email/mot de passe, création et lecture de la session. |
-| `/api/signup` | Création d’un compte après vérification de l’identité et du domaine `ocpgroup.ma`. |
+| `/api/signup` | Création d’un compte après contrôle du domaine `ocpgroup.ma`. |
 | `/api/requests` | Liste, création et mise à jour des demandes. |
-| `/api/uploads` | Dépôt, suppression et téléchargement sécurisé des documents. |
+| `/api/requests/archive` | Archive ZIP d’une demande ou de toutes les demandes, réservée à l’administration. |
+| `/api/uploads` | Dépôt, suppression et téléchargement des documents. |
 | `/api/health` | Vérification de disponibilité. |
 
 ## Séparation des rôles
 
 En production, l’utilisateur fournit le mot de passe de son compte VARIA Drive. Le rôle est déterminé côté serveur :
 
-- l’adresse `ayoub.louizat@ocpgroup.ma` reçoit le rôle `admin` et son compte est provisionné côté serveur ;
+- un compte super-administrateur unique reçoit le rôle `admin` et est provisionné côté serveur ;
 - les comptes `@ocpgroup.ma` inscrits reçoivent le rôle `entity` et leur entité provient d’une correspondance serveur ;
 - les API vérifient de nouveau le rôle pour chaque opération sensible.
 
@@ -54,11 +55,11 @@ Chaque soumission utilise une clé d’idempotence unique. Une répétition rés
 
 Les validations sont appliquées côté client pour guider l’utilisateur et côté serveur pour protéger les données.
 
-Chaque champ peut recevoir un commentaire facultatif, validé côté serveur et stocké avec la demande JSON. Les commentaires restent visibles dans la fiche technique, les exports et l’archive ZIP administrateur.
+Chaque étape peut recevoir un commentaire facultatif, validé côté serveur et stocké avec la demande JSON. Les commentaires restent visibles dans la fiche technique, les exports et l’archive ZIP administrateur.
 
 ## Exports
 
-Les exports Excel sont de véritables classeurs `.xlsx`. Les rapports PDF sont générés avec pagination et en-tête VARIATECH. Les données partenaires ne sont pas incluses dans les exports de consolidation.
+Les exports Excel sont de véritables classeurs `.xlsx`. Les rapports PDF sont générés avec pagination et en-tête VARIATECH.
 
 ## Sécurité opérationnelle
 
@@ -68,5 +69,4 @@ Les exports Excel sont de véritables classeurs `.xlsx`. Les rapports PDF sont g
 - vérification d’origine pour les mutations ;
 - validation de la taille, du type MIME et de la signature des fichiers ;
 - en-têtes de sécurité et interdiction d’intégration en iframe ;
-- journalisation des créations, mises à jour, dépôts et téléchargements ;
-- données de développement désactivées en production.
+- journalisation des créations, mises à jour, dépôts et téléchargements.

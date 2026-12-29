@@ -11,7 +11,7 @@ test("génère les aperçus publics, du portail et de l’administration", async
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Le bon variateur/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Du besoin/ })).toBeVisible();
   await page.screenshot({ path: path.join(previewDirectory, "connexion.png"), fullPage: true, animations: "disabled" });
 
   await page.goto("/signup");
@@ -24,7 +24,7 @@ test("génère les aperçus publics, du portail et de l’administration", async
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Le bon variateur/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Du besoin/ })).toBeVisible();
   await page.screenshot({ path: path.join(previewDirectory, "accueil-mobile.png"), fullPage: true, animations: "disabled" });
 
   await signupAndLoginEntity(page, `qa.preview.${Date.now()}@ocpgroup.ma`);
